@@ -71,11 +71,26 @@ export const BRAND = {
     }
   },
   audio: {
+    // --- Transkript tabanlı kesim (varsayılan mod) ---
+    // Kelimeler arası bu süreden uzun duraklamalar kısaltılır (komut: --gap-sec)
+    transcriptGapSec: 0.5,
+    // Kısaltılan duraklamada bırakılan nefes payı (komut: --breath-sec)
+    transcriptBreathSec: 0.16,
+    // Cümle sonundaki (. ! ?) duraklamada bırakılan pay
+    transcriptSentenceBreathSec: 0.24,
+    // İlk kelimeden önce / son kelimeden sonra bırakılan pay
+    transcriptHeadPadSec: 0.2,
+    transcriptTailPadSec: 0.35,
+
+    // --- Ses seviyesine dayalı kesim (--cut-mode audio) ---
+    // Bu seviyenin altı sessizlik sayılır; mikrofon/odaya göre değişir (komut: --silence-db)
     silenceNoiseDb: -32,
     minSilenceDurationSec: 0.55,
     keepPaddingSec: 0.12,
+    // Sessizlikle çevrili bu süreden kısa ses patlamaları alkış/senkron sayılıp atılır (--keep-claps ile kapatılır)
     clapMaxDurationSec: 0.48,
     clapMinSurroundingSilenceSec: 0.5,
+
     musicVolume: 0.14,
     whisperHotwords:
       "Kıdıman, yazılım mühendisliği öğrencisiyim, software developer, kod, proje"

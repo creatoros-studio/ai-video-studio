@@ -128,7 +128,7 @@ function cmdProcess(positional, flags) {
   const inputArg = positional[0];
   if (!inputArg) {
     console.error(
-      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]"
+      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]"
     );
     process.exit(1);
   }
@@ -176,6 +176,17 @@ function cmdProcess(positional, flags) {
   const lang = typeof flags.lang === "string" ? flags.lang : "tr";
   const model = typeof flags.model === "string" ? flags.model : null;
   const applyMistakes = flags["apply-mistakes"];
+  const numFlag = (name) => {
+    if (flags[name] === undefined) return undefined;
+    const v = Number(flags[name]);
+    if (!Number.isFinite(v)) throw new Error(`Geçersiz --${name}: ${flags[name]} (sayı olmalı)`);
+    return v;
+  };
+  // Verilmeyen eşikler brand.config.mjs (BRAND.audio) varsayılanlarını kullanır
+  const transcriptCutOpts = Object.fromEntries(
+    [["gapSec", numFlag("gap-sec")], ["breathSec", numFlag("breath-sec")]].filter(([, v]) => v !== undefined)
+  );
+  const silenceDb = numFlag("silence-db");
 
   // Kelime zamanlı transkript (her zaman workingVideoPath'in zaman çizgisinde tutulur)
   let words = [];
@@ -221,7 +232,10 @@ function cmdProcess(positional, flags) {
 
     if (!flags["no-cut"] && normMeta.hasAudio && cutMode === "audio") {
       console.log(`\n[3/5] Sessizlikler ve el çırpma darbeleri tespit ediliyor (ses seviyesine göre)...`);
-      const silences = detectSilences(normalizedPath);
+      const silences = detectSilences(
+        normalizedPath,
+        silenceDb !== undefined ? { noiseDb: silenceDb } : {}
+      );
       const cutPlan = computeKeepSegments(normMeta.duration, silences, {
         trimStart,
         trimEnd,
@@ -250,7 +264,11 @@ function cmdProcess(positional, flags) {
       console.log(`\n[3/5] Transkript çıkarılıyor; konuşmasız bölümler kelime zamanlarından kesilecek (dil=${lang})...`);
       const tr = transcribeVideo(normalizedPath, { projectDir, language: lang, model });
       fs.copyFileSync(tr.transcriptPath, path.join(workDir, "transcript-source.json"));
-      const cutPlan = computeTranscriptCutPlan(tr.words, normMeta.duration, { trimStart, trimEnd });
+      const cutPlan = computeTranscriptCutPlan(tr.words, normMeta.duration, {
+        trimStart,
+        trimEnd,
+        ...transcriptCutOpts
+      });
       fs.writeFileSync(
         path.join(workDir, "edl.json"),
         JSON.stringify({ trimStart, trimEnd, ...cutPlan }, null, 2),
@@ -507,7 +525,7 @@ function main() {
 Komutlar:
   node src/cli.mjs check
   node src/cli.mjs pull-assets
-  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
+  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
   node src/cli.mjs push-drive <slug>
 `);
   }
