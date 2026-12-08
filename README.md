@@ -26,6 +26,23 @@ node src/cli.mjs process deneme-videosu.mov --topic "AI OTOMASYON" --render
 node src/cli.mjs process deneme-videosu.mov --topic "AI OTOMASYON" --render --drive
 ```
 
+## Videoya Göre Ayarlar
+
+Varsayılanlar `brand.config.mjs` → `audio` altında durur; her video için komuttan ezilebilir.
+
+| Bayrak | Varsayılan | Ne zaman değiştirilir |
+|---|---|---|
+| `--hotwords "React, Supabase"` | yalnızca `Kıdıman, KIDIMAN` | Videoda Whisper'ın yanlış yazabileceği teknik terim / özel isim varsa (marka ipuçlarına eklenir) |
+| `--gap-sec 0.5` | `transcriptGapSec` | Bu süreden uzun duraklamalar kısaltılır. Yavaş / düşünerek anlatımda büyütün (ör. `0.8`) |
+| `--breath-sec 0.16` | `transcriptBreathSec` | Kısaltılan duraklamada kalan nefes payı. Kesimler sert geliyorsa büyütün (ör. `0.25`) |
+| `--silence-db -32` | `silenceNoiseDb` | Yalnızca `--cut-mode audio`. Gürültülü ortamda yükseltin (ör. `-28`), sessiz odada düşürün (ör. `-38`) |
+
+```bash
+node src/cli.mjs process video.mov --topic "SUPABASE" --hotwords "Supabase, PostgreSQL" --gap-sec 0.7
+```
+
+> `--reuse` önceki kesimi yeniden kullanır; yeni eşiklerin etkili olması için `--reuse` vermeyin.
+
 ## Çıktı Yapısı
 
 ```text
