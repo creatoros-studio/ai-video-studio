@@ -13,17 +13,19 @@ npm run pull-assets
 
 ## Ham Videoyu İşleme
 
+Ham videoyu `input/` klasörüne koyun (içeriği `.gitignore` ile depoya girmez). Çıktı klasörü dosya adından türetilir: `input/yeni-video.mov` → `output/yeni-video/` (farklı ad için `--slug`).
+
 ```bash
 # Sadece HyperFrames projesini oluştur + kontrol et (önizleme ve ince düzenleme için)
-node src/cli.mjs process deneme-videosu.mov --topic "AI OTOMASYON"
+node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON"
 
 # Uçtan uca: normalize -> sessizlik kesimi -> Türkçe transkript -> KIDIMAN şablonu -> MP4 render
-node src/cli.mjs process deneme-videosu.mov --topic "AI OTOMASYON" --render
+node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON" --render
 
 # Check hata verirse render durur; yine de render için --force ekleyin
 
 # Render sonrası doğrudan Google Drive (02_Videos/01_Ready/<slug>) klasörüne yükle
-node src/cli.mjs process deneme-videosu.mov --topic "AI OTOMASYON" --render --drive
+node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON" --render --drive
 ```
 
 ## Videoya Göre Ayarlar
@@ -38,7 +40,7 @@ Varsayılanlar `brand.config.mjs` → `audio` altında durur; her video için ko
 | `--silence-db -32` | `silenceNoiseDb` | Yalnızca `--cut-mode audio`. Gürültülü ortamda yükseltin (ör. `-28`), sessiz odada düşürün (ör. `-38`) |
 
 ```bash
-node src/cli.mjs process video.mov --topic "SUPABASE" --hotwords "Supabase, PostgreSQL" --gap-sec 0.7
+node src/cli.mjs process input/yeni-video.mov --topic "SUPABASE" --hotwords "Supabase, PostgreSQL" --gap-sec 0.7
 ```
 
 > `--reuse` önceki kesimi yeniden kullanır; yeni eşiklerin etkili olması için `--reuse` vermeyin.

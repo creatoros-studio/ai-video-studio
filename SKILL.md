@@ -10,6 +10,6 @@ Bu klasör (`@creatoros/ai-video-studio`), ham konuşma/anlatım videolarını *
 
 ## Standart İş Akışı
 1. `node src/cli.mjs check` ile FFmpeg, HyperFrames ve marka varlıklarını doğrula.
-2. `node src/cli.mjs process <ham-video> --topic "<konu>"` ile normalize, sessizlik kesimi, transkript ve HyperFrames projesini üret.
+2. ham videoyu `input/` klasörüne koy, `node src/cli.mjs process input/<ham-video> --topic "<konu>"` ile normalize, sessizlik kesimi, transkript ve HyperFrames projesini üret.
 3. Gerekirse `output/<slug>/project/` altındaki sahneleri (ek kartlar, maskot tepkileri, vurgu kelimeleri) zenginleştir ve `hyperframes check --json` + `hyperframes snapshot` ile görsel doğrulama yap.
 4. Onay sonrası `--render` ile MP4 çıktısı al ve gerekirse `push-drive <slug>` ile Drive'a yükle.
