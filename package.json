@@ -1,0 +1,19 @@
+{
+  "name": "@creatoros/ai-video-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-Native Video Automation Engine for CreatorOS — Raw footage to KIDIMAN brand-kit HyperFrames edits (9:16 Reels/Shorts & 16:9 YouTube).",
+  "bin": {
+    "video-studio": "./src/cli.mjs"
+  },
+  "scripts": {
+    "check": "node src/cli.mjs check",
+    "pull-assets": "node src/cli.mjs pull-assets",
+    "process": "node src/cli.mjs process",
+    "push-drive": "node src/cli.mjs push-drive"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

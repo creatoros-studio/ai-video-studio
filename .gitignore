@@ -1,0 +1,15 @@
+node_modules/
+.venv/
+venv/
+__pycache__/
+input/*
+!input/.gitkeep
+output/*
+!output/.gitkeep
+drive.config.json
+.env
+.DS_Store
+
+# Ham videolar input/ altında tutulmalı; kök dizindeki büyük dosyalar commit'lenmesin
+/*.mov
+/*.mp4

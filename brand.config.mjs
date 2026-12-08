@@ -1,0 +1,89 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
+
+export const BRAND = {
+  root: ROOT,
+  identity: {
+    name: "KIDIMAN",
+    displayName: "Kıdıman",
+    instagramHandle: "@codewithkidiman",
+    linkedinUrl: "linkedin.com/in/yigitardakidiman",
+    website: "kidiman.com",
+    ctaText: "Daha fazlası için takip et"
+  },
+  colors: {
+    primary: "#2563EB",
+    primaryDark: "#1D4ED8",
+    primaryLight: "#EFF6FF",
+    ink: "#0F172A",
+    body: "#334155",
+    muted: "#64748B",
+    surface: "#F8FAFC",
+    surfaceAlt: "#F1F5F9",
+    border: "#E2E8F0",
+    darkBg: "#0B0F17",
+    darkSurface: "#141C2E",
+    darkBorder: "#1E293B",
+    darkText: "#F8FAFC",
+    darkMuted: "#94A3B8",
+    red: "#EF4444",
+    green: "#10B981",
+    yellow: "#F59E0B",
+    cyan: "#06B6D4",
+    purple: "#8B5CF6",
+    pink: "#EC4899",
+    white: "#FFFFFF"
+  },
+  fonts: {
+    display: {
+      family: "Barlow Condensed",
+      fileBold: "assets/fonts/BarlowCondensed-Bold.ttf",
+      fileExtraBold: "assets/fonts/BarlowCondensed-ExtraBold.ttf"
+    },
+    body: {
+      family: "Sora",
+      file: "assets/fonts/Sora.ttf"
+    }
+  },
+  formats: {
+    reels: {
+      id: "reels",
+      label: "Reels / Shorts (9:16)",
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      // Keep captions inside the 80% title-safe & 9:16 UI-safe area (bottom >= 672px from bottom => y <= 1248)
+      captionBottomPx: 700,
+      captionMaxWidth: 860,
+      wordsPerGroup: 3
+    },
+    youtube: {
+      id: "youtube",
+      label: "YouTube (16:9)",
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      captionBottomPx: 110,
+      captionMaxWidth: 1480,
+      wordsPerGroup: 5
+    }
+  },
+  audio: {
+    silenceNoiseDb: -32,
+    minSilenceDurationSec: 0.55,
+    keepPaddingSec: 0.12,
+    clapMaxDurationSec: 0.48,
+    clapMinSurroundingSilenceSec: 0.5,
+    musicVolume: 0.14,
+    whisperHotwords:
+      "Kıdıman, yazılım mühendisliği öğrencisiyim, software developer, kod, proje"
+  },
+  assets: {
+    avatar: "assets/avatar.png",
+    mascotDir: "assets/images/kidiman",
+    fontsDir: "assets/fonts",
+    audioDir: "assets/audio"
+  }
+};
