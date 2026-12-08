@@ -1,51 +1,53 @@
+**English** · [Türkçe](./README.tr.md)
+
 # CreatorOS — AI Video Studio
 
-**KIDIMAN (`Kıdıman`)** Brand Kit uyumlu, ham videodan yayına hazır 9:16 Reels/Shorts ve 16:9 YouTube çıktısı üreten HyperFrames tabanlı video otomasyon motoru.
+A **KIDIMAN (`Kıdıman`)** Brand Kit compliant, HyperFrames-based video automation engine that turns raw footage into publish-ready 9:16 Reels/Shorts and 16:9 YouTube videos.
 
-## Hızlı Başlangıç
+## Quick Start
 
 ```bash
 npm run check
 npm run pull-assets
 ```
 
-> `pull-assets` marka varlıklarını (fontlar, avatar, maskotlar) yandaki `../carousel-studio/assets` klasöründen kopyalar; Drive'dan indirmez.
+> `pull-assets` copies the brand assets (fonts, avatar, mascots) from the sibling `../carousel-studio/assets` folder; it does not download them from Drive.
 
-## Ham Videoyu İşleme
+## Processing Raw Footage
 
-Ham videoyu `input/` klasörüne koyun (içeriği `.gitignore` ile depoya girmez). Çıktı klasörü dosya adından türetilir: `input/yeni-video.mov` → `output/yeni-video/` (farklı ad için `--slug`).
+Put the raw video in the `input/` folder (its contents are kept out of the repo by `.gitignore`). The output folder is derived from the file name: `input/new-video.mov` → `output/new-video/` (use `--slug` for a different name).
 
 ```bash
-# Sadece HyperFrames projesini oluştur + kontrol et (önizleme ve ince düzenleme için)
-node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON"
+# Only build + check the HyperFrames project (for preview and fine-tuning)
+node src/cli.mjs process input/new-video.mov --topic "AI AUTOMATION"
 
-# Uçtan uca: normalize -> sessizlik kesimi -> Türkçe transkript -> KIDIMAN şablonu -> MP4 render
-node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON" --render
+# End to end: normalize -> silence cut -> Turkish transcript -> KIDIMAN template -> MP4 render
+node src/cli.mjs process input/new-video.mov --topic "AI AUTOMATION" --render
 
-# Check hata verirse render durur; yine de render için --force ekleyin
+# If the check fails, the render stops; add --force to render anyway
 
-# Render sonrası doğrudan Google Drive (02_Videos/01_Ready/<slug>) klasörüne yükle
-node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON" --render --drive
+# After rendering, upload straight to Google Drive (02_Videos/01_Ready/<slug>)
+node src/cli.mjs process input/new-video.mov --topic "AI AUTOMATION" --render --drive
 ```
 
-## Videoya Göre Ayarlar
+## Per-Video Settings
 
-Varsayılanlar `brand.config.mjs` → `audio` altında durur; her video için komuttan ezilebilir.
+Defaults live in `brand.config.mjs` → `audio` and can be overridden per video from the command line.
 
-| Bayrak | Varsayılan | Ne zaman değiştirilir |
+| Flag | Default | When to change it |
 |---|---|---|
-| `--hotwords "React, Supabase"` | yalnızca `Kıdıman, KIDIMAN` | Videoda Whisper'ın yanlış yazabileceği teknik terim / özel isim varsa (marka ipuçlarına eklenir) |
-| `--gap-sec 0.5` | `transcriptGapSec` | Bu süreden uzun duraklamalar kısaltılır. Yavaş / düşünerek anlatımda büyütün (ör. `0.8`) |
-| `--breath-sec 0.16` | `transcriptBreathSec` | Kısaltılan duraklamada kalan nefes payı. Kesimler sert geliyorsa büyütün (ör. `0.25`) |
-| `--silence-db -32` | `silenceNoiseDb` | Yalnızca `--cut-mode audio`. Gürültülü ortamda yükseltin (ör. `-28`), sessiz odada düşürün (ör. `-38`) |
+| `--hotwords "React, Supabase"` | only `Kıdıman, KIDIMAN` | The video contains technical terms / proper names Whisper may misspell (added to the brand hints) |
+| `--gap-sec 0.5` | `transcriptGapSec` | Pauses longer than this are shortened. Increase for slow / thoughtful delivery (e.g. `0.8`) |
+| `--breath-sec 0.16` | `transcriptBreathSec` | Breathing room left in a shortened pause. Increase if cuts feel abrupt (e.g. `0.25`) |
+| `--silence-db -32` | `silenceNoiseDb` | Only with `--cut-mode audio`. Raise in noisy rooms (e.g. `-28`), lower in quiet ones (e.g. `-38`) |
 
 ```bash
-node src/cli.mjs process input/yeni-video.mov --topic "SUPABASE" --hotwords "Supabase, PostgreSQL" --gap-sec 0.7
+node src/cli.mjs process input/new-video.mov --topic "SUPABASE" --hotwords "Supabase, PostgreSQL" --gap-sec 0.7
 ```
 
-> `--reuse` önceki kesimi yeniden kullanır; yeni eşiklerin etkili olması için `--reuse` vermeyin.
+> `--reuse` reuses the previous cut; leave it out for new thresholds to take effect.
 
-## Çıktı Yapısı
+## Output Structure
 
 ```text
 output/
@@ -56,12 +58,16 @@ output/
     │   ├── edl.json
     │   ├── captions.json
     │   └── hyperframes-check.json
-    ├── project/                # Düzenlenebilir HyperFrames projesi
+    ├── project/                # Editable HyperFrames project
     │   ├── index.html
     │   ├── compositions/
     │   │   ├── brand-overlay.html
     │   │   ├── captions.html
     │   │   └── outro.html
     │   └── assets/
-    └── <slug>.mp4              # (--render verildiğinde final video)
+    └── <slug>.mp4              # (final video, when --render is given)
 ```
+
+## License
+
+The source code is released under the [MIT License](./LICENSE). The KIDIMAN brand assets (`assets/avatar.png`, `assets/images/kidiman/`) are **not** covered by it and are all rights reserved; replace them with your own. Fonts are under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
