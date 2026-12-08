@@ -17,8 +17,13 @@ function getVenvPython() {
 
 export function transcribeVideo(
   videoPath,
-  { projectDir, language = "tr", model = null, engine = "auto" } = {}
+  { projectDir, language = "tr", model = null, engine = "auto", hotwords = "" } = {}
 ) {
+  // Marka ipuçları + videoya özel ipuçları (--hotwords)
+  const allHotwords = [BRAND.audio.whisperHotwords, hotwords]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .join(", ");
   // Varsayılan medium: small Türkçede kelime kaçırıyor ("daha yapalım" → "ayak olun").
   // Daha hızlı ama daha az doğru sonuç için --model small verilebilir.
   const chosenModel = model || (language === "en" ? "medium.en" : "medium");
@@ -38,8 +43,8 @@ export function transcribeVideo(
       chosenModel
     ];
     if (language) args.push("--language", language);
-    if (BRAND.audio.whisperHotwords) {
-      args.push("--hotwords", BRAND.audio.whisperHotwords);
+    if (allHotwords) {
+      args.push("--hotwords", allHotwords);
     }
 
     const res = spawnSync(venvPython, args, {

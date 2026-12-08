@@ -92,8 +92,9 @@ export const BRAND = {
     clapMinSurroundingSilenceSec: 0.5,
 
     musicVolume: 0.14,
-    whisperHotwords:
-      "Kıdıman, yazılım mühendisliği öğrencisiyim, software developer, kod, proje"
+    // Whisper'a her videoda verilen ipuçları: yalnızca marka / özel isimler.
+    // Videoya özel terimler için: --hotwords "React, Supabase"
+    whisperHotwords: "Kıdıman, KIDIMAN"
   },
   assets: {
     avatar: "assets/avatar.png",
