@@ -9,9 +9,30 @@
 ```bash
 npm run check
 npm run pull-assets
+npm run init-sfx
 ```
 
-> `pull-assets` marka varlıklarını (fontlar, avatar, maskotlar) yandaki `../carousel-studio/assets` klasöründen kopyalar; Drive'dan indirmez.
+> `pull-assets` marka varlıklarını (fontlar, avatar, maskotlar) yandaki `../carousel-studio/assets` klasöründen kopyalar; `init-sfx` ise `assets/audio/sfx/` altına 8 adet telifsiz sentetik WAV ses efekti üretir.
+
+## Video Otomasyon Kiti (9:16 & 16:9 · Kameralı + Kamerasız)
+
+Kit, hem **kameralı konuşma videolarını** hem **kamerasız (faceless) motion-graphics Reels/YouTube videolarını** tek çatı altında üretir:
+- **Tam Ekran Kesme Bileşenleri (Önerilen):** `collage-card`, `terminal-full`, `stat-full`, `grid-full`, `flow-full`, `punch-full`, `broll-full`, `crt-intro`
+- **Katman Bileşenleri:** `callout`, `code`, `stat`, `mascot`, `broll`, `chapter`, `transition`
+- **Ekstralar:** `zooms` (punch-zoom kamera ritmi), kutusuz tek-kelime vurgulu altyazılar, 20 KIDIMAN maskot preseti, 8 telifsiz sentetik SFX (`assets/audio/sfx/`) ve Türkçe yapay zekâ seslendirme (`src/tts.mjs`).
+
+```bash
+# Kullanılabilir bileşen, maskot ve SFX kataloğunu gör
+node src/cli.mjs kit catalog
+
+# Ham videoyu tek seferde kit ile işle (otomatik kit-plan.json üretir ve uygular)
+node src/cli.mjs process input/yeni-video.mov --topic "AI OTOMASYON" --kit
+
+# Mevcut bir video için kit planı üret, düzenle ve uygula (9:16 veya 16:9)
+node src/cli.mjs kit plan <slug> --format reels --topic "AI OTOMASYON"
+# -> output/<slug>/work/kit-plan.json dosyasını elle veya ajanla düzenle
+node src/cli.mjs kit apply <slug> --render
+```
 
 ## Ham Videoyu İşleme
 

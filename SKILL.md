@@ -6,10 +6,14 @@ Bu klasör (`@creatoros/ai-video-studio`), ham konuşma/anlatım videolarını *
 - **Ana Renk:** `#2563EB` (`primary`), Koyu Arka Plan: `#0B0F17` (`darkBg`), Yüzey: `#141C2E` (`darkSurface`), Metin: `#FFFFFF` / `#F8FAFC`.
 - **Tipografi:** Başlık & Altyazı için `Barlow Condensed` (700/800), gövde ve rozetler için `Sora`.
 - **Kimlik:** `KIDIMAN`, `@codewithkidiman`, `kidiman.com`, `assets/avatar.png` ve `assets/images/kidiman/` maskot/sticker seti.
-- **Güvenli Alanlar:** 9:16 Reels/Shorts videolarında altyazılar alttan en az `672px` yukarıda (`bottom: 700px`) ve `80%` title-safe içinde yer alır.
+- **Güvenli Alanlar (Instagram Reels 9:16 — 1080×1920):**
+  - **Üst:** en az `260–270px` boş bırak (durum çubuğu, Reels başlığı, kamera ikonu).
+  - **Alt:** organik Reels için en az `430px` boş bırak (profil/açıklama/ses barı `350–420px`); reklam (Reels Ads) için `670px`. Hem kameralı hem kamerasız (faceless) videolarda altyazı `bottom: 430px` altında **olmamalı**.
+  - **Yanlar:** soldan en az `65px`, sağdan etkileşim butonları (beğen/yorum/paylaş) için en az `100–120px` boş bırak (`captionMaxWidth <= 840px`, tam ekran kartlarda yatay padding `>= 100px`).
 
-## Standart İş Akışı
-1. `node src/cli.mjs check` ile FFmpeg, HyperFrames ve marka varlıklarını doğrula.
-2. ham videoyu `input/` klasörüne koy, `node src/cli.mjs process input/<ham-video> --topic "<konu>"` ile normalize, sessizlik kesimi, transkript ve HyperFrames projesini üret.
-3. Gerekirse `output/<slug>/project/` altındaki sahneleri (ek kartlar, maskot tepkileri, vurgu kelimeleri) zenginleştir ve `hyperframes check --json` + `hyperframes snapshot` ile görsel doğrulama yap.
-4. Onay sonrası `--render` ile MP4 çıktısı al ve gerekirse `push-drive <slug>` ile Drive'a yükle.
+## Standart İş Akışı (Kameralı + Kamerasız Hibrit Kit)
+1. `node src/cli.mjs check` ile FFmpeg, HyperFrames, marka varlıkları ve SFX paketini doğrula (`npm run init-sfx` ile 8 sentetik WAV SFX üretilir).
+2. **Kameralı video:** Ham videoyu `input/` klasörüne koy, `node src/cli.mjs process input/<ham-video> --topic "<konu>" --kit` ile normalize, sessizlik kesimi, transkript ve `work/kit-plan.json` üret.
+3. **Sade & Boğmayan KIDIMAN Stili:** Kameralı videolarda sabit üst marka barı (`showBrandBar: false`) ve progress bar kullanma; konuşma anlarını ferah bırakıp ritmi `zooms` (punch-zoom) ile ver, önemli anlarda tam ekran kesme bileşenlerine geç (`collage-card`, `terminal-full`, `stat-full`, `grid-full`, `flow-full`, `punch-full`, `broll-full`).
+4. **Kamerasız (Faceless) video:** `src/tts.mjs` (`edge-tts`, `tr-TR-AhmetNeural`) ile Türkçe seslendirme + kelime zaman damgaları üretip tam ekran PCB motion-graphics sahneleriyle birleştir (örnek: `src/build-embedded-reel.mjs`).
+5. `node src/cli.mjs kit catalog` ile 15 bileşeni, 20 KIDIMAN maskot presetini ve 8 SFX sesini gör; `kit-plan.json` düzenlemesi sonrası `node src/cli.mjs kit apply <slug> --render` ile 9:16 veya 16:9 final MP4 üret.
