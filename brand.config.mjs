@@ -54,9 +54,9 @@ export const BRAND = {
       width: 1080,
       height: 1920,
       fps: 30,
-      // Keep captions inside the 80% title-safe & 9:16 UI-safe area (bottom >= 672px from bottom => y <= 1248)
-      captionBottomPx: 700,
-      captionMaxWidth: 860,
+      // Instagram Reels Safe Zone (1080x1920): alt >= 430px (organik UI ~350-420px üstü), genişlik <= 840px (sağ 120px buton sütunundan uzak)
+      captionBottomPx: 430,
+      captionMaxWidth: 840,
       wordsPerGroup: 3
     },
     youtube: {

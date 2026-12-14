@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BRAND } from "../brand.config.mjs";
+import { renderKitComponentHtml } from "./kit/components.mjs";
+import { validateKitPlan, assignTrackLanes } from "./kit/planner.mjs";
+import { generateSfxPack, resolveSfxFile } from "./sfx-generator.mjs";
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -48,13 +51,17 @@ function fontFacesCss() {
   `;
 }
 
-function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge = "AI VIDEO" }) {
+function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge = "" }) {
   const safeX = isPortrait ? 112 : 196;
-  const safeTop = isPortrait ? 204 : 112;
-  const pillFontSize = isPortrait ? 28 : 24;
-  const subFontSize = isPortrait ? 20 : 18;
-  const avatarSize = isPortrait ? 52 : 46;
-  const badgeEnd = Math.min(duration - 0.25, Math.max(4.5, duration * 0.25));
+  const safeTop = isPortrait ? 196 : 104;
+  const pillFontSize = isPortrait ? 24 : 22;
+  const subFontSize = isPortrait ? 18 : 16;
+  const avatarSize = isPortrait ? 44 : 40;
+  const normalizedTopic = String(topicBadge || "").trim();
+  const showTopicBadge =
+    Boolean(normalizedTopic) &&
+    normalizedTopic.toUpperCase() !== BRAND.identity.name.toUpperCase();
+  const introEnd = Math.min(Math.max(2.6, duration - 0.5), 3.6);
 
   return `<template>
   <style>
@@ -78,12 +85,12 @@ function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge
     .brand-pill {
       display: inline-flex;
       align-items: center;
-      gap: 12px;
-      padding: 10px 18px 10px 10px;
+      gap: 10px;
+      padding: 8px 16px 8px 8px;
       border-radius: 999px;
-      background: rgba(11, 15, 23, 0.78);
-      border: 1.5px solid rgba(37, 99, 235, 0.65);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      background: rgba(11, 15, 23, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
       opacity: 0;
     }
     .brand-avatar {
@@ -117,33 +124,16 @@ function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 18px;
-      border-radius: 12px;
+      padding: 8px 16px;
+      border-radius: 999px;
       background: var(--brandPrimary, ${BRAND.colors.primary});
       color: ${BRAND.colors.white};
       font-family: 'Sora', sans-serif;
       font-weight: 700;
       font-size: ${subFontSize}px;
-      letter-spacing: 0.02em;
-      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.45);
+      letter-spacing: 0.03em;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
       opacity: 0;
-    }
-    .progress-track {
-      position: absolute;
-      left: ${safeX}px;
-      right: ${safeX}px;
-      bottom: ${isPortrait ? 200 : 48}px;
-      height: 6px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.2);
-      overflow: hidden;
-    }
-    .progress-fill {
-      width: 100%;
-      height: 100%;
-      border-radius: 999px;
-      background: var(--brandPrimary, ${BRAND.colors.primary});
-      transform-origin: left center;
     }
   </style>
   <div id="root" data-composition-id="brand-overlay" data-width="${width}" data-height="${height}">
@@ -155,47 +145,40 @@ function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge
           <span class="brand-handle" data-var-text="handleText">${escapeHtml(BRAND.identity.instagramHandle)}</span>
         </div>
       </div>
-      <div id="bo-topic" class="topic-badge" data-var-text="topicBadge">${escapeHtml(topicBadge)}</div>
-    </div>
-    <div class="progress-track" data-layout-ignore>
-      <div id="bo-progress" class="progress-fill"></div>
+      ${showTopicBadge ? `<div id="bo-topic" class="topic-badge" data-var-text="topicBadge">${escapeHtml(normalizedTopic)}</div>` : ""}
     </div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    const dur = ${duration.toFixed(3)};
-    const badgeEnd = ${badgeEnd.toFixed(3)};
+    const introEnd = ${introEnd.toFixed(3)};
 
     tl.fromTo(
       "#bo-pill",
-      { opacity: 0, y: -18 },
-      { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" },
+      { opacity: 0, y: -14 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" },
       0.15
     );
     tl.to(
       "#bo-pill",
-      { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" },
-      Math.max(0.6, dur - 0.35)
+      { opacity: 0, y: -10, duration: 0.35, ease: "power2.in" },
+      introEnd
     );
 
-    tl.fromTo(
+    ${
+      showTopicBadge
+        ? `tl.fromTo(
       "#bo-topic",
-      { opacity: 0, y: -18, scale: 0.94 },
-      { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: "back.out(1.4)" },
-      0.3
+      { opacity: 0, y: -14, scale: 0.94 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: "back.out(1.4)" },
+      0.28
     );
     tl.to(
       "#bo-topic",
-      { opacity: 0, y: -10, duration: 0.3, ease: "power2.in" },
-      Math.max(0.8, badgeEnd)
-    );
-
-    tl.fromTo(
-      "#bo-progress",
-      { scaleX: 0 },
-      { scaleX: 1, duration: Math.max(0.2, dur - 0.05), ease: "none" },
-      0
-    );
+      { opacity: 0, y: -10, duration: 0.32, ease: "power2.in" },
+      introEnd
+    );`
+        : ""
+    }
 
     window.__timelines["brand-overlay"] = tl;
   </script>
@@ -262,27 +245,27 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups }) {
       flex-wrap: wrap;
       justify-content: center;
       align-items: center;
-      gap: 10px 14px;
+      gap: 8px 14px;
       max-width: ${maxWidth}px;
-      padding: 14px 26px;
-      border-radius: 20px;
-      background: rgba(11, 15, 23, 0.82);
-      border: 1.5px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      padding: 6px 12px;
+      background: transparent;
       overflow: visible;
     }
     .cap-word {
       display: inline-block;
       font-family: 'Barlow Condensed', sans-serif;
       font-weight: 800;
-      font-size: ${fontSize}px;
-      line-height: 1.08;
+      font-size: ${fontSize + 8}px;
+      line-height: 1.06;
       letter-spacing: 0.02em;
       text-transform: uppercase;
       color: ${BRAND.colors.white};
-      padding: 2px 10px;
-      border-radius: 10px;
+      padding: 4px 12px;
+      border-radius: 12px;
       background: transparent;
+      -webkit-text-stroke: 3px rgba(11, 15, 23, 0.94);
+      paint-order: stroke fill;
+      text-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);
     }
   </style>
   <div id="root" data-composition-id="captions" data-width="${width}" data-height="${height}">
@@ -311,21 +294,24 @@ ${groupsMarkup}
         start
       );
 
-      for (const w of g.words) {
+      for (let wi = 0; wi < g.words.length; wi++) {
+        const w = g.words[wi];
+        const nextW = g.words[wi + 1];
         const wEl = document.getElementById("cw-" + g.id + "-" + w.id);
         if (!wEl) continue;
         const ws = Math.max(start, Number(w.start));
-        const we = Math.min(end, Math.max(ws + 0.08, Number(w.end)));
+        const rawWe = Math.min(end, Math.max(ws + 0.06, Number(w.end)));
+        const we = nextW ? Math.min(rawWe, Math.max(ws + 0.05, Number(nextW.start) - 0.01)) : rawWe;
 
         tl.to(
           wEl,
-          { backgroundColor: accent, color: "#FFFFFF", scale: 1.06, duration: 0.07, ease: "power2.out" },
+          { backgroundColor: accent, color: "#FFFFFF", scale: 1.06, duration: 0.05, ease: "power2.out" },
           ws
         );
         tl.to(
           wEl,
-          { backgroundColor: "transparent", scale: 1, duration: 0.08, ease: "power2.in" },
-          Math.max(ws + 0.07, we - 0.02)
+          { backgroundColor: "transparent", scale: 1, duration: 0.05, ease: "power2.in" },
+          Math.max(ws + 0.05, we - 0.04)
         );
       }
 
@@ -474,9 +460,11 @@ export function buildHyperframesProject({
   formatId = "reels",
   captionGroups = [],
   topicBadge = "AI VIDEO",
+  includeBrandOverlay = true,
   includeOutro = true,
   outroDuration = 2.4,
-  musicPath = null
+  musicPath = null,
+  kitPlan = null
 }) {
   const format = BRAND.formats[formatId] || BRAND.formats.reels;
   const { width, height, fps } = format;
@@ -565,6 +553,147 @@ export function buildHyperframesProject({
       ></div>`
     : "";
 
+  // Remove stale kit compositions from earlier runs
+  for (const entry of fs.readdirSync(compsDir)) {
+    if (entry.startsWith("kit-") && entry.endsWith(".html")) {
+      fs.rmSync(path.join(compsDir, entry), { force: true });
+    }
+  }
+
+  let kitHostTags = "";
+  let kitSfxTags = "";
+  let kitItemCount = 0;
+  let kitWarnings = [];
+
+  if (kitPlan && Array.isArray(kitPlan.items) && kitPlan.items.length) {
+    generateSfxPack({ force: false });
+    const validation = validateKitPlan(kitPlan, { videoDuration: cleanVideoDur });
+    if (!validation.ok) {
+      throw new Error(`kit-plan doğrulama hatası:\n  - ${validation.errors.join("\n  - ")}`);
+    }
+    kitWarnings = validation.warnings;
+    const lanedItems = assignTrackLanes(validation.items, 5);
+    const projectSfxDir = path.join(assetsDir, "audio", "sfx");
+    const projectBrollDir = path.join(assetsDir, "broll");
+    let hasSfx = false;
+    let hasBrollCopy = false;
+
+    for (const item of lanedItems) {
+      const renderItem = { ...item, props: { ...(item.props || {}) } };
+
+      // Copy external B-roll / collage media file into project/assets/broll/ when needed
+      const externalMediaProp =
+        renderItem.type === "broll" || renderItem.type === "broll-full"
+          ? "src"
+          : renderItem.type === "collage-card"
+            ? "image"
+            : null;
+      if (
+        externalMediaProp &&
+        renderItem.props[externalMediaProp] &&
+        !String(renderItem.props[externalMediaProp]).startsWith("assets/")
+      ) {
+        const rawSrc = String(renderItem.props[externalMediaProp]);
+        const resolvedSrc = path.isAbsolute(rawSrc)
+          ? rawSrc
+          : path.resolve(BRAND.root, rawSrc);
+        if (fs.existsSync(resolvedSrc)) {
+          if (!hasBrollCopy) {
+            fs.mkdirSync(projectBrollDir, { recursive: true });
+            hasBrollCopy = true;
+          }
+          const safeBase = path.basename(resolvedSrc).replace(/[^a-zA-Z0-9._-]/g, "_");
+          const brollName = `${renderItem.id}-${safeBase}`;
+          fs.copyFileSync(resolvedSrc, path.join(projectBrollDir, brollName));
+          renderItem.props.projectMediaSrc = `assets/broll/${brollName}`;
+        }
+      }
+
+      const rendered = renderKitComponentHtml({
+        item: renderItem,
+        width,
+        height,
+        isPortrait
+      });
+      fs.writeFileSync(path.join(compsDir, `${rendered.compId}.html`), rendered.html, "utf8");
+      kitHostTags += `
+      <div
+        id="${rendered.compId}"
+        data-composition-id="${rendered.compId}"
+        data-composition-src="compositions/${rendered.compId}.html"
+        data-start="${renderItem.start}"
+        data-duration="${renderItem.duration}"
+        data-track-index="${renderItem.trackIndex}"
+        data-track-kind="graphics"
+        data-width="${width}"
+        data-height="${height}"
+        style="position:absolute;inset:0;z-index:${rendered.zIndex};"
+      ></div>`;
+
+      if (renderItem.sfx) {
+        const sfxInfo = resolveSfxFile(renderItem.sfx);
+        if (sfxInfo) {
+          if (!hasSfx) {
+            fs.mkdirSync(projectSfxDir, { recursive: true });
+            hasSfx = true;
+          }
+          fs.copyFileSync(sfxInfo.path, path.join(projectSfxDir, sfxInfo.file));
+          // Visual leads sound by ~1 frame (0.033s)
+          const sfxStart = Number(Math.min(totalDuration - 0.1, renderItem.start + 0.033).toFixed(3));
+          const sfxDur = Number(Math.min(sfxInfo.duration, Math.max(0.08, totalDuration - sfxStart)).toFixed(3));
+          kitSfxTags += `
+      <audio
+        id="sfx-${renderItem.id}"
+        class="clip"
+        src="assets/audio/sfx/${sfxInfo.file}"
+        data-start="${sfxStart}"
+        data-duration="${sfxDur}"
+        data-volume="${renderItem.sfxVolume}"
+        data-track-index="4"
+      ></audio>`;
+        }
+      }
+      kitItemCount += 1;
+    }
+  }
+
+  const showBrandOverlay = includeBrandOverlay && kitPlan?.showBrandBar !== false;
+  const brandOverlayHostTag = showBrandOverlay
+    ? `
+      <div
+        id="brand-overlay"
+        data-composition-id="brand-overlay"
+        data-composition-src="compositions/brand-overlay.html"
+        data-start="0"
+        data-duration="${cleanVideoDur}"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="${width}"
+        data-height="${height}"
+        style="position:absolute;inset:0;z-index:10;"
+      ></div>`
+    : "";
+
+  const zooms = Array.isArray(kitPlan?.zooms)
+    ? kitPlan.zooms
+        .map((z) => ({
+          start: Math.max(0, Number(z.start) || 0),
+          duration: Math.max(0.4, Number(z.duration) || 2),
+          scale: Math.max(1.02, Math.min(1.35, Number(z.scale) || 1.1))
+        }))
+        .filter((z) => z.start < cleanVideoDur - 0.2)
+    : [];
+
+  const zoomScriptLines = zooms
+    .map((z) => {
+      const end = Number(Math.min(cleanVideoDur - 0.05, z.start + z.duration).toFixed(3));
+      const inDur = Math.min(0.24, z.duration * 0.2);
+      const outDur = Math.min(0.24, z.duration * 0.2);
+      return `      mainTl.to("#footage", { scale: ${z.scale}, transformOrigin: "50% 38%", duration: ${inDur.toFixed(3)}, ease: "power2.out" }, ${z.start.toFixed(3)});
+      mainTl.to("#footage", { scale: 1, transformOrigin: "50% 38%", duration: ${outDur.toFixed(3)}, ease: "power2.inOut" }, ${Math.max(z.start + inDur, end - outDur).toFixed(3)});`;
+    })
+    .join("\n");
+
   const indexHtml = `<!DOCTYPE html>
 <html
   lang="tr"
@@ -612,34 +741,28 @@ export function buildHyperframesProject({
         data-duration="${cleanVideoDur}"
         data-track-index="0"
         style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;object-fit:cover;z-index:1;"
-      ></video>
-      <div
-        id="brand-overlay"
-        data-composition-id="brand-overlay"
-        data-composition-src="compositions/brand-overlay.html"
-        data-start="0"
-        data-duration="${cleanVideoDur}"
-        data-track-index="1"
-        data-track-kind="graphics"
-        data-width="${width}"
-        data-height="${height}"
-        style="position:absolute;inset:0;z-index:10;"
-      ></div>${captionsHostTag}${outroHostTag}${musicTag}
+      ></video>${brandOverlayHostTag}${kitHostTags}${captionsHostTag}${outroHostTag}${musicTag}${kitSfxTags}
     </div>
     <script>
       window.__timelines = window.__timelines || {};
-      window.__timelines["main"] = gsap.timeline({ paused: true });
+      const mainTl = gsap.timeline({ paused: true });
+${zoomScriptLines}
+      window.__timelines["main"] = mainTl;
     </script>
   </body>
 </html>
 `;
 
   fs.writeFileSync(path.join(projectDir, "index.html"), indexHtml, "utf8");
-  fs.writeFileSync(
-    path.join(compsDir, "brand-overlay.html"),
-    buildBrandOverlayHtml({ width, height, duration: cleanVideoDur, isPortrait, topicBadge }),
-    "utf8"
-  );
+  if (showBrandOverlay) {
+    fs.writeFileSync(
+      path.join(compsDir, "brand-overlay.html"),
+      buildBrandOverlayHtml({ width, height, duration: cleanVideoDur, isPortrait, topicBadge }),
+      "utf8"
+    );
+  } else {
+    fs.rmSync(path.join(compsDir, "brand-overlay.html"), { force: true });
+  }
   if (captionGroups.length) {
     fs.writeFileSync(
       path.join(compsDir, "captions.html"),
@@ -668,6 +791,8 @@ export function buildHyperframesProject({
     fps,
     videoDuration: cleanVideoDur,
     totalDuration,
-    captionGroupCount: captionGroups.length
+    captionGroupCount: captionGroups.length,
+    kitItemCount,
+    kitWarnings
   };
 }

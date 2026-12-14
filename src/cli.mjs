@@ -23,6 +23,8 @@ import {
 import { sha256File, verifyRender } from "./verify.mjs";
 import { buildHyperframesProject } from "./compose.mjs";
 import { pullBrandAssets, pushVideoToDrive } from "./drive-sync.mjs";
+import { generateSfxPack, getSfxDir, SFX_CATALOG } from "./sfx-generator.mjs";
+import { generateKitPlan, formatKitCatalogText } from "./kit/planner.mjs";
 
 // Türkçe harfler toLowerCase()'ten ÖNCE çevrilmeli: "İ".toLowerCase() → "i" + U+0307
 // (birleşik nokta) üretir ve bu da slug'da fazladan "-" olarak kalır.
@@ -117,6 +119,192 @@ function cmdCheck() {
     console.log(`Asset ${path.relative(BRAND.root, p)}: ${ok ? "OK" : "EKSİK (npm run pull-assets)"}`);
     if (!ok) process.exitCode = 1;
   }
+  const sfxDir = getSfxDir();
+  const sfxTotal = Object.keys(SFX_CATALOG).length;
+  const sfxPresent = Object.values(SFX_CATALOG).filter((s) => fs.existsSync(path.join(sfxDir, s.file))).length;
+  console.log(
+    `SFX Paketi (${path.relative(BRAND.root, sfxDir)}): ${sfxPresent}/${sfxTotal} ${sfxPresent === sfxTotal ? "OK" : "(npm run init-sfx)"}`
+  );
+}
+
+function cmdInitSfx(flags) {
+  const res = generateSfxPack({ force: Boolean(flags.force) });
+  console.log(`SFX paketi hazır -> ${res.sfxDir}`);
+  console.log(`  -> Üretilen: ${res.generated.length}, Korunan: ${res.skipped.length}`);
+}
+
+function loadSlugContext(slug) {
+  const outRoot = path.join(BRAND.root, "output", slug);
+  const workDir = path.join(outRoot, "work");
+  const projectDir = path.join(outRoot, "project");
+  if (!fs.existsSync(outRoot)) {
+    throw new Error(`Slug klasörü bulunamadı: ${outRoot}. Önce 'process' çalıştırın.`);
+  }
+  const footageCandidates = [
+    path.join(workDir, "edited.mp4"),
+    path.join(workDir, "clean.mp4"),
+    path.join(workDir, "normalized.mp4"),
+    path.join(projectDir, "assets", "footage.mp4")
+  ];
+  const footagePath = footageCandidates.find((p) => fs.existsSync(p));
+  if (!footagePath) {
+    throw new Error(`İşlenmiş video bulunamadı: ${outRoot}`);
+  }
+  const meta = probeVideo(footagePath);
+  const transcriptPath = path.join(projectDir, "assets", "transcript.json");
+  const captionsPath = path.join(workDir, "captions.json");
+  let words = [];
+  let captionGroups = [];
+  if (fs.existsSync(transcriptPath)) {
+    try {
+      const tr = JSON.parse(fs.readFileSync(transcriptPath, "utf8"));
+      words = Array.isArray(tr.words) ? tr.words : [];
+    } catch {}
+  }
+  if (fs.existsSync(captionsPath)) {
+    try {
+      const cap = JSON.parse(fs.readFileSync(captionsPath, "utf8"));
+      captionGroups = Array.isArray(cap.groups) ? cap.groups : [];
+    } catch {}
+  }
+  let projectFormat = meta.orientation === "portrait" ? "reels" : "youtube";
+  const hfJsonPath = path.join(projectDir, "hyperframes.json");
+  if (fs.existsSync(hfJsonPath)) {
+    try {
+      const hf = JSON.parse(fs.readFileSync(hfJsonPath, "utf8"));
+      if (hf.format && BRAND.formats[hf.format]) projectFormat = hf.format;
+    } catch {}
+  }
+  return { outRoot, workDir, projectDir, footagePath, meta, words, captionGroups, projectFormat };
+}
+
+function cmdKit(positional, flags) {
+  const sub = positional[0];
+  if (sub === "catalog") {
+    console.log(formatKitCatalogText());
+    return;
+  }
+
+  if (sub === "plan") {
+    const slug = positional[1];
+    if (!slug) {
+      console.error("Kullanım: node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]");
+      process.exit(1);
+    }
+    const ctx = loadSlugContext(slug);
+    const planPath = path.join(ctx.workDir, "kit-plan.json");
+    if (fs.existsSync(planPath) && !flags.overwrite) {
+      console.log(`Mevcut kit planı zaten var: ${planPath} (üzerine yazmak için --overwrite ekleyin)`);
+      return;
+    }
+    const formatId = flags.format || ctx.projectFormat;
+    const topic = typeof flags.topic === "string" ? flags.topic : slug.replace(/-/g, " ").toUpperCase();
+    const plan = generateKitPlan({
+      words: ctx.words,
+      captionGroups: ctx.captionGroups,
+      duration: ctx.meta.duration,
+      formatId,
+      topic
+    });
+    fs.writeFileSync(planPath, JSON.stringify(plan, null, 2), "utf8");
+    console.log(`Kit planı oluşturuldu (${plan.items.length} öğe, format=${formatId}) -> ${planPath}`);
+    return;
+  }
+
+  if (sub === "apply") {
+    const slug = positional[1];
+    if (!slug) {
+      console.error("Kullanım: node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--force] [--preview]");
+      process.exit(1);
+    }
+    const ctx = loadSlugContext(slug);
+    const planPath = flags.plan
+      ? path.resolve(process.cwd(), flags.plan)
+      : path.join(ctx.workDir, "kit-plan.json");
+    if (!fs.existsSync(planPath)) {
+      throw new Error(`Kit planı bulunamadı: ${planPath}. Önce 'node src/cli.mjs kit plan ${slug}' çalıştırın.`);
+    }
+    const kitPlan = JSON.parse(fs.readFileSync(planPath, "utf8"));
+    const formatId = flags.format || kitPlan.format || ctx.projectFormat;
+    const format = BRAND.formats[formatId] || BRAND.formats.reels;
+    const topicBadge = typeof flags.topic === "string" ? flags.topic : kitPlan.topic || "KIDIMAN";
+    const captionGroups = ctx.captionGroups.length
+      ? ctx.captionGroups
+      : ctx.words.length
+        ? buildCaptionGroups(ctx.words, { maxWords: format.wordsPerGroup })
+        : [];
+    let musicPath = typeof flags.music === "string" ? path.resolve(flags.music) : null;
+    if (musicPath && !fs.existsSync(musicPath)) {
+      console.warn(`  ! UYARI: Müzik dosyası bulunamadı, müziksiz devam ediliyor: ${musicPath}`);
+      musicPath = null;
+    }
+
+    const built = buildHyperframesProject({
+      projectDir: ctx.projectDir,
+      footagePath: ctx.footagePath,
+      videoDuration: ctx.meta.duration,
+      formatId,
+      captionGroups,
+      topicBadge,
+      includeBrandOverlay: !flags["no-brand-bar"],
+      includeOutro: !flags["no-outro"],
+      musicPath,
+      kitPlan
+    });
+    console.log(
+      `Kit uygulandı: ${built.kitItemCount} görsel/SFX öğesi -> ${built.projectDir} (${built.width}x${built.height}, ${built.totalDuration}s)`
+    );
+    for (const w of built.kitWarnings || []) {
+      console.warn(`  ! UYARI: ${w}`);
+    }
+
+    console.log(`\nHyperFrames check çalıştırılıyor...`);
+    const checkPath = path.join(ctx.workDir, "hyperframes-check.json");
+    const checkRes = runHyperframes(["check", "--json"], { cwd: ctx.projectDir, allowFailure: true });
+    fs.writeFileSync(checkPath, checkRes.stdout || checkRes.stderr, "utf8");
+    let checkOk = checkRes.status === 0;
+    try {
+      const parsedCheck = JSON.parse(checkRes.stdout);
+      const errorCount = ["lint", "runtime", "layout"].reduce(
+        (acc, k) => acc + Number(parsedCheck[k]?.errorCount || 0),
+        0
+      );
+      const warningCount = ["lint", "runtime", "layout"].reduce(
+        (acc, k) => acc + Number(parsedCheck[k]?.warningCount || 0),
+        0
+      );
+      if (parsedCheck.ok === false) checkOk = false;
+      console.log(
+        `  -> Check ${checkOk ? "geçti" : "BAŞARISIZ"} (hata=${errorCount}, uyarı=${warningCount}) -> ${checkPath}`
+      );
+    } catch {
+      console.log(`  -> Check ${checkOk ? "tamamlandı" : "BAŞARISIZ"} (exit ${checkRes.status}), çıktı: ${checkPath}`);
+    }
+    if (!checkOk && flags.render && !flags.force) {
+      throw new Error(`HyperFrames check başarısız; render yapılmadı. Ayrıntılar: ${checkPath}`);
+    }
+
+    if (flags.render) {
+      const finalMp4 = path.join(ctx.outRoot, `${slug}.mp4`);
+      console.log(`\nMP4 render alınıyor -> ${finalMp4}`);
+      runHyperframes(["render", "-o", finalMp4, "--fps", String(format.fps)], {
+        cwd: ctx.projectDir,
+        inherit: true
+      });
+      console.log(`Final video hazır: ${finalMp4}`);
+    }
+
+    if (flags.preview) {
+      console.log(`\nHyperFrames önizleme başlatılıyor...`);
+      runHyperframes(["preview", "--background"], { cwd: ctx.projectDir, inherit: true });
+    }
+    return;
+  }
+
+  console.log(`KIDIMAN Video Kit Komutları:
+  node src/cli.mjs kit catalog
+  node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
+  node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--force] [--preview]`);
 }
 
 function cmdPullAssets() {
@@ -415,6 +603,28 @@ function cmdProcess(positional, flags) {
     console.warn(`  ! UYARI: Müzik dosyası bulunamadı, müziksiz devam ediliyor: ${musicPath}`);
     musicPath = null;
   }
+  let kitPlan = null;
+  const defaultKitPlanPath = path.join(workDir, "kit-plan.json");
+  if (typeof flags["kit-plan"] === "string") {
+    const p = path.resolve(process.cwd(), flags["kit-plan"]);
+    if (!fs.existsSync(p)) throw new Error(`Kit plan dosyası bulunamadı: ${p}`);
+    kitPlan = JSON.parse(fs.readFileSync(p, "utf8"));
+  } else if (flags.kit) {
+    if (fs.existsSync(defaultKitPlanPath) && !flags["kit-overwrite"]) {
+      kitPlan = JSON.parse(fs.readFileSync(defaultKitPlanPath, "utf8"));
+      console.log(`  -> Mevcut kit-plan.json kullanılıyor: ${defaultKitPlanPath}`);
+    } else {
+      kitPlan = generateKitPlan({
+        words,
+        captionGroups,
+        duration: workingMeta.duration,
+        formatId,
+        topic: topicBadge
+      });
+      fs.writeFileSync(defaultKitPlanPath, JSON.stringify(kitPlan, null, 2), "utf8");
+      console.log(`  -> Kit planı üretildi (${kitPlan.items.length} öğe) -> ${defaultKitPlanPath}`);
+    }
+  }
   const built = buildHyperframesProject({
     projectDir,
     footagePath: workingVideoPath,
@@ -422,12 +632,17 @@ function cmdProcess(positional, flags) {
     formatId,
     captionGroups,
     topicBadge,
+    includeBrandOverlay: !flags["no-brand-bar"],
     includeOutro: !flags["no-outro"],
-    musicPath
+    musicPath,
+    kitPlan
   });
   console.log(
-    `  -> Proje hazır: ${built.projectDir} (${built.width}x${built.height}, ${built.totalDuration}s)`
+    `  -> Proje hazır: ${built.projectDir} (${built.width}x${built.height}, ${built.totalDuration}s${built.kitItemCount ? `, ${built.kitItemCount} kit öğesi` : ""})`
   );
+  for (const w of built.kitWarnings || []) {
+    console.warn(`  ! Kit uyarısı: ${w}`);
+  }
 
   console.log(`\nHyperFrames check çalıştırılıyor...`);
   const checkPath = path.join(workDir, "hyperframes-check.json");
@@ -510,6 +725,12 @@ function main() {
     case "pull-assets":
       cmdPullAssets();
       break;
+    case "init-sfx":
+      cmdInitSfx(flags);
+      break;
+    case "kit":
+      cmdKit(positional, flags);
+      break;
     case "process":
       cmdProcess(positional, flags);
       break;
@@ -526,7 +747,11 @@ function main() {
 Komutlar:
   node src/cli.mjs check
   node src/cli.mjs pull-assets
-  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
+  node src/cli.mjs init-sfx [--force]
+  node src/cli.mjs kit catalog
+  node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
+  node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--render] [--preview]
+  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
   node src/cli.mjs push-drive <slug>
 `);
   }

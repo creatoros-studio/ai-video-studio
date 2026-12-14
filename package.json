@@ -10,6 +10,8 @@
   "scripts": {
     "check": "node src/cli.mjs check",
     "pull-assets": "node src/cli.mjs pull-assets",
+    "init-sfx": "node src/cli.mjs init-sfx",
+    "kit": "node src/cli.mjs kit",
     "process": "node src/cli.mjs process",
     "push-drive": "node src/cli.mjs push-drive"
   },
