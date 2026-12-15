@@ -25,6 +25,7 @@ import { buildHyperframesProject } from "./compose.mjs";
 import { pullBrandAssets, pushVideoToDrive } from "./drive-sync.mjs";
 import { generateSfxPack, getSfxDir, SFX_CATALOG } from "./sfx-generator.mjs";
 import { generateKitPlan, formatKitCatalogText } from "./kit/planner.mjs";
+import { runVideoQa } from "./qa.mjs";
 
 // Türkçe harfler toLowerCase()'ten ÖNCE çevrilmeli: "İ".toLowerCase() → "i" + U+0307
 // (birleşik nokta) üretir ve bu da slug'da fazladan "-" olarak kalır.
@@ -731,6 +732,32 @@ function main() {
     case "kit":
       cmdKit(positional, flags);
       break;
+    case "qa": {
+      const slug = positional[0];
+      if (!slug) {
+        console.error("Kullanım: node src/cli.mjs qa <slug> [--freeze-sec 2.5]");
+        process.exit(1);
+      }
+      const freezeMinSec = flags["freeze-sec"] ? Number(flags["freeze-sec"]) : 2.5;
+      const report = runVideoQa(slug, { freezeMinSec });
+      console.log(`=== KIDIMAN Video QA — ${slug} ===`);
+      console.log(`Video: ${report.video.width}x${report.video.height}, ${report.video.duration}s (${report.video.codec})`);
+      console.log(`12-Kare Şerit: ${report.stripPath}`);
+      console.log(
+        `Ses: LUFS=${report.audio.integratedLufs ?? "-"} | TruePeak=${report.audio.truePeakDb ?? "-"} dBFS | Max=${report.audio.maxVolumeDb ?? "-"} dB | Mean=${report.audio.meanVolumeDb ?? "-"} dB`
+      );
+      console.log(
+        `Donuk Kareler (>=${freezeMinSec}s): ${report.frozenSegments.length === 0 ? "Yok (OK)" : report.frozenSegments.map((f) => `${f.start}–${f.end}s (${f.duration}s)`).join(", ")}`
+      );
+      if (report.warnings.length) {
+        console.log("Uyarılar:");
+        for (const w of report.warnings) console.log(`  - ${w}`);
+      } else {
+        console.log("Durum: TEMİZ (0 uyarı)");
+      }
+      console.log(`Rapor: ${report.reportPath}`);
+      break;
+    }
     case "process":
       cmdProcess(positional, flags);
       break;
@@ -751,6 +778,7 @@ Komutlar:
   node src/cli.mjs kit catalog
   node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
   node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--render] [--preview]
+  node src/cli.mjs qa <slug> [--freeze-sec 2.5]
   node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
   node src/cli.mjs push-drive <slug>
 `);
