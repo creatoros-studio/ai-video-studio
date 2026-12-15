@@ -17,7 +17,8 @@ npm run init-sfx
 ## Video Otomasyon Kiti (9:16 & 16:9 · Kameralı + Kamerasız)
 
 Kit, hem **kameralı konuşma videolarını** hem **kamerasız (faceless) motion-graphics Reels/YouTube videolarını** tek çatı altında üretir:
-- **Tam Ekran Kesme Bileşenleri (Önerilen):** `collage-card`, `terminal-full`, `stat-full`, `grid-full`, `flow-full`, `punch-full`, `broll-full`, `crt-intro`
+- **Tam Ekran Kesme Bileşenleri (Dark PCB / Editorial):** `collage-card`, `terminal-full`, `stat-full`, `grid-full`, `flow-full`, `punch-full`, `broll-full`, `crt-intro`
+- **Whiteboard / Açık Tema + Dinamik PiP (`theme: "light"` + `pipLayout`):** `wb-hook`, `wb-checklist`, `wb-notebook`, `wb-filetree`
 - **Katman Bileşenleri:** `callout`, `code`, `stat`, `mascot`, `broll`, `chapter`, `transition`
 - **Ekstralar:** `zooms` (punch-zoom kamera ritmi), kutusuz tek-kelime vurgulu altyazılar, 20 KIDIMAN maskot preseti, 8 telifsiz sentetik SFX (`assets/audio/sfx/`) ve Türkçe yapay zekâ seslendirme (`src/tts.mjs`).
 

@@ -1670,6 +1670,395 @@ function buildPunchFullHtml({ compId, width, height, duration, isPortrait, props
 </template>`;
 }
 
+function buildWbHookHtml({ compId, width, height, duration, isPortrait, props = {} }) {
+  const title = props.title || "YENİ PROJE";
+  const banner = props.banner || "BAŞLAMADAN ÖNCE 3 ADIM";
+  const accent = props.accentColor || BRAND.colors.primary;
+  const imgSrc = props.projectMediaSrc || props.image || resolveMascotAsset(props.mascot || "waving-code");
+  const titleSize = isPortrait ? 136 : 124;
+  const outStart = Math.max(0.5, duration - 0.18);
+
+  return `<template>
+  <style>
+    ${fontFacesCss()}
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background:
+        radial-gradient(${escapeHtml(accent)}22 2px, transparent 2px),
+        #F7F5F0;
+      background-size: 22px 22px, 100% 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: ${isPortrait ? "260px 96px 420px 96px" : "90px 160px"};
+      box-sizing: border-box; text-align: center; font-family: 'Sora', sans-serif;
+    }
+    .wbh-title {
+      margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 800;
+      font-size: ${titleSize}px; line-height: 0.94; letter-spacing: 0.03em;
+      text-transform: uppercase; color: ${escapeHtml(accent)};
+      -webkit-text-stroke: 6px #FFFFFF; paint-order: stroke fill;
+      filter: drop-shadow(8px 10px 0 #0F172A);
+      opacity: 0;
+    }
+    .wbh-banner {
+      margin-top: 22px; padding: 14px 36px; border-radius: 10px;
+      background: ${escapeHtml(accent)}; color: #FFFFFF;
+      border: 3px solid #0F172A; box-shadow: 7px 7px 0 #0F172A;
+      font-family: 'Sora', sans-serif; font-weight: 800; font-size: ${isPortrait ? 30 : 26}px;
+      letter-spacing: 0.04em; text-transform: uppercase; opacity: 0;
+    }
+    .wbh-img {
+      margin-top: 38px; width: ${isPortrait ? 400 : 310}px; height: ${isPortrait ? 400 : 310}px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 0 #FFFFFF) drop-shadow(10px 14px 0 rgba(15, 23, 42, 0.2));
+      opacity: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="${escapeHtml(compId)}" data-width="${width}" data-height="${height}" data-layout-ignore>
+    <h1 id="wbh-t" class="wbh-title">${escapeHtml(title)}</h1>
+    <div id="wbh-b" class="wbh-banner">${escapeHtml(banner)}</div>
+    <img id="wbh-i" class="wbh-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(title)}" />
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#root", { opacity: 0 }, { opacity: 1, duration: 0.1 }, 0);
+    tl.fromTo("#wbh-t", { opacity: 0, scale: 0.8, rotation: -6 }, { opacity: 1, scale: 1, rotation: -3, duration: 0.26, ease: "back.out(1.7)" }, 0.03);
+    tl.fromTo("#wbh-b", { opacity: 0, y: 18, rotation: 2 }, { opacity: 1, y: 0, rotation: -1.5, duration: 0.24, ease: "back.out(1.5)" }, 0.12);
+    tl.fromTo("#wbh-i", { opacity: 0, y: 40, scale: 0.88 }, { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: "back.out(1.4)" }, 0.18);
+    tl.to("#root", { opacity: 0, duration: 0.16, ease: "power2.in" }, ${outStart.toFixed(3)});
+    window.__timelines["${escapeHtml(compId)}"] = tl;
+  </script>
+</template>`;
+}
+
+function buildWbChecklistHtml({ compId, width, height, duration, isPortrait, props = {} }) {
+  const filename = props.filename || "fikirler.md";
+  const accent = props.accentColor || BRAND.colors.primary;
+  const items = Array.isArray(props.items) && props.items.length
+    ? props.items.slice(0, 4)
+    : [
+        { text: "Temel MVP akışı", done: true },
+        { text: "Veri modeli & API", done: true },
+        { text: "Gereksiz ekstra özellik", struck: true }
+      ];
+  const sideTitle = props.sideTitle || "Şimdilik Yok";
+  const outStart = Math.max(0.7, duration - 0.22);
+
+  const itemsMarkup = items
+    .map(
+      (it, i) => `          <div id="wbc-${i}" class="wbc-row${it.struck ? " struck" : ""}">
+            <span class="wbc-box">${it.done ? "&#10003;" : it.struck ? "&#10005;" : ""}</span>
+            <span class="wbc-txt">${escapeHtml(it.text || "")}</span>
+          </div>`
+    )
+    .join("\n");
+
+  return `<template>
+  <style>
+    ${fontFacesCss()}
+    #root {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      padding: ${isPortrait ? "520px 96px 460px 96px" : "200px 140px 140px 140px"};
+      box-sizing: border-box; font-family: 'Sora', sans-serif;
+    }
+    .wbc-stage {
+      width: 100%; display: flex; flex-direction: ${isPortrait ? "column" : "row"};
+      align-items: center; justify-content: center; gap: 18px;
+    }
+    .wbc-win {
+      width: 100%; max-width: ${isPortrait ? 860 : 620}px; border-radius: 18px;
+      background: #FFFFFF; border: 3px solid #0F172A; box-shadow: 10px 10px 0 #0F172A;
+      overflow: hidden; opacity: 0;
+    }
+    .wbc-head {
+      padding: 14px 22px; background: #1E2430; color: #FFFFFF;
+      font-family: 'Consolas', monospace; font-weight: 700; font-size: ${isPortrait ? 24 : 20}px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .wbc-dot { width: 12px; height: 12px; border-radius: 999px; background: ${escapeHtml(accent)}; }
+    .wbc-body { padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; }
+    .wbc-row {
+      display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 12px;
+      background: #F8FAFC; border: 2px solid #E2E8F0;
+      font-size: ${isPortrait ? 26 : 22}px; font-weight: 600; color: #0F172A; opacity: 0;
+    }
+    .wbc-row.struck { background: #FEF2F2; border-color: #FCA5A5; color: #991B1B; text-decoration: line-through; }
+    .wbc-box {
+      width: 30px; height: 30px; border-radius: 8px; border: 2.5px solid #0F172A;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 18px; background: #FFFFFF; flex-shrink: 0;
+    }
+    .wbc-arrow { opacity: 0; }
+    .wbc-side {
+      width: ${isPortrait ? "72%" : "340px"}; border-radius: 18px;
+      background: #FFFFFF; border: 3px solid #0F172A; box-shadow: 8px 8px 0 #0F172A;
+      overflow: hidden; opacity: 0;
+    }
+    .wbc-side-h {
+      padding: 12px 18px; background: #EF4444; color: #FFFFFF;
+      font-weight: 800; font-size: ${isPortrait ? 24 : 20}px; text-transform: uppercase;
+    }
+    .wbc-side-b { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .wbc-slot { height: 22px; border-radius: 8px; border: 2px dashed #CBD5E1; background: #F8FAFC; }
+  </style>
+  <div id="root" data-composition-id="${escapeHtml(compId)}" data-width="${width}" data-height="${height}" data-layout-ignore>
+    <div class="wbc-stage">
+      <div id="wbc-win" class="wbc-win">
+        <div class="wbc-head"><span class="wbc-dot"></span><span>${escapeHtml(filename)}</span></div>
+        <div class="wbc-body">
+${itemsMarkup}
+        </div>
+      </div>
+      <svg id="wbc-arr" class="wbc-arrow" width="84" height="64" viewBox="0 0 84 64" fill="none">
+        <path id="wbc-path" d="M 14 8 C 16 36, 48 34, 64 52" stroke="#0F172A" stroke-width="4" stroke-linecap="round" stroke-dasharray="120" stroke-dashoffset="120"/>
+        <path d="M 54 50 L 66 54 L 62 42" stroke="#0F172A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div id="wbc-side" class="wbc-side">
+        <div class="wbc-side-h">&#128683; ${escapeHtml(sideTitle)}</div>
+        <div class="wbc-side-b">
+          <div class="wbc-slot"></div>
+          <div class="wbc-slot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const n = ${items.length};
+    tl.fromTo("#wbc-win", { opacity: 0, y: 24, rotation: -1.2 }, { opacity: 1, y: 0, rotation: -0.8, duration: 0.34, ease: "back.out(1.4)" }, 0.06);
+    for (let i = 0; i < n; i++) {
+      tl.fromTo("#wbc-" + i, { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.24, ease: "power2.out" }, 0.26 + i * 0.28);
+    }
+    tl.to("#wbc-arr", { opacity: 1, duration: 0.1 }, 0.35 + n * 0.28);
+    tl.to("#wbc-path", { strokeDashoffset: 0, duration: 0.42, ease: "power2.out" }, 0.35 + n * 0.28);
+    tl.fromTo("#wbc-side", { opacity: 0, y: 20, rotation: 2.2 }, { opacity: 1, y: 0, rotation: 1.5, duration: 0.32, ease: "back.out(1.5)" }, 0.55 + n * 0.28);
+    tl.to("#root", { opacity: 0, duration: 0.2, ease: "power2.in" }, ${outStart.toFixed(3)});
+    window.__timelines["${escapeHtml(compId)}"] = tl;
+  </script>
+</template>`;
+}
+
+function buildWbNotebookHtml({ compId, width, height, duration, isPortrait, props = {} }) {
+  const accent = props.accentColor || BRAND.colors.primary;
+  const codeFile = props.codeFile || "schema.sql";
+  const tables = Array.isArray(props.tables) && props.tables.length
+    ? props.tables.slice(0, 3)
+    : [
+        { name: "Kullanıcı", fields: ["id", "ad", "e_posta"] },
+        { name: "Gönderi", fields: ["id", "kullanici_id", "metin"] },
+        { name: "Yorum", fields: ["id", "gonderi_id", "kullanici_id"] }
+      ];
+  const codeLines = Array.isArray(props.codeLines) && props.codeLines.length
+    ? props.codeLines.slice(0, 4)
+    : [
+        "CREATE TABLE yorum (",
+        "  id SERIAL PRIMARY KEY,",
+        "  gonderi_id INT REFERENCES gonderi(id),",
+        "  kullanici_id INT REFERENCES kullanici(id)"
+      ];
+  const highlightLine = Number(props.highlightLine) || 4;
+  const outStart = Math.max(0.8, duration - 0.22);
+
+  const tablesMarkup = tables
+    .map(
+      (tb, i) => `        <div id="wbt-${i}" class="nb-table">
+          <div class="nb-th">${escapeHtml(tb.name)}</div>
+          <div class="nb-tb">${(tb.fields || []).map((f) => `<div class="nb-f${String(f).endsWith("_id") ? " fk" : ""}">${escapeHtml(f)}</div>`).join("")}</div>
+        </div>`
+    )
+    .join("\n");
+
+  const codeMarkup = codeLines
+    .map(
+      (ln, i) => `        <div id="nbc-${i}" class="nb-cl${i + 1 === highlightLine ? " hl" : ""}">
+          <span class="nb-ln">${i + 1}</span><span>${escapeHtml(ln)}</span>
+        </div>`
+    )
+    .join("\n");
+
+  return `<template>
+  <style>
+    ${fontFacesCss()}
+    #root {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      padding: ${isPortrait ? "420px 88px 440px 88px" : "160px 140px 120px 140px"};
+      box-sizing: border-box; font-family: 'Sora', sans-serif;
+    }
+    .nb-paper {
+      position: relative; width: 100%; max-width: ${isPortrait ? 880 : 960}px;
+      padding: 36px 28px 32px 28px; border-radius: 12px;
+      background:
+        repeating-linear-gradient(transparent, transparent 34px, #E2E8F0 35px),
+        #FFFDF7;
+      border: 2.5px solid #CBD5E1; box-shadow: 0 22px 54px rgba(15, 23, 42, 0.16);
+      box-sizing: border-box; opacity: 0;
+    }
+    .nb-tape {
+      position: absolute; top: -16px; width: 130px; height: 32px;
+      background: rgba(250, 204, 21, 0.65); border: 1px solid rgba(202, 138, 4, 0.25);
+    }
+    .nb-tape.l { left: 56px; }
+    .nb-tape.r { right: 56px; }
+    .nb-grid {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 22px;
+    }
+    .nb-table {
+      min-width: ${isPortrait ? 240 : 250}px; border-radius: 12px;
+      background: #FFFFFF; border: 3px solid #0F172A; box-shadow: 6px 6px 0 #0F172A;
+      overflow: hidden; opacity: 0;
+    }
+    .nb-th {
+      padding: 8px 14px; border-bottom: 2.5px solid #0F172A; background: #F8FAFC;
+      font-weight: 800; font-size: 22px; color: #0F172A; text-align: center;
+    }
+    .nb-tb { padding: 10px 14px; font-family: 'Consolas', monospace; font-size: 19px; color: #0F172A; display: flex; flex-direction: column; gap: 4px; }
+    .nb-f.fk { color: ${escapeHtml(accent)}; font-weight: 700; }
+    .nb-arrow { margin: 8px 0; opacity: 0; }
+    .nb-code {
+      width: 100%; max-width: ${isPortrait ? 880 : 960}px; border-radius: 18px;
+      background: #FFFFFF; border: 3px solid #0F172A; box-shadow: 10px 10px 0 #0F172A;
+      overflow: hidden; opacity: 0;
+    }
+    .nb-ch {
+      padding: 12px 20px; background: #1E2430; color: #FFFFFF;
+      font-family: 'Consolas', monospace; font-weight: 700; font-size: 21px;
+    }
+    .nb-cb { padding: 16px 20px; font-family: 'Consolas', monospace; font-size: ${isPortrait ? 21 : 20}px; color: #0F172A; display: flex; flex-direction: column; gap: 6px; }
+    .nb-cl { display: flex; gap: 14px; padding: 4px 10px; border-radius: 8px; opacity: 0; }
+    .nb-cl.hl { background: rgba(250, 204, 21, 0.42); font-weight: 700; }
+    .nb-ln { color: #94A3B8; min-width: 22px; text-align: right; }
+  </style>
+  <div id="root" data-composition-id="${escapeHtml(compId)}" data-width="${width}" data-height="${height}" data-layout-ignore>
+    <div id="nb-p" class="nb-paper">
+      <div class="nb-tape l"></div>
+      <div class="nb-tape r"></div>
+      <div class="nb-grid">
+${tablesMarkup}
+      </div>
+    </div>
+    <svg id="nb-arr" class="nb-arrow" width="60" height="58" viewBox="0 0 60 58" fill="none">
+      <path id="nb-path" d="M 32 4 C 16 20, 20 38, 30 52" stroke="#0F172A" stroke-width="4" stroke-linecap="round" stroke-dasharray="90" stroke-dashoffset="90"/>
+      <path d="M 20 44 L 31 54 L 38 42" stroke="#0F172A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div id="nb-c" class="nb-code">
+      <div class="nb-ch">${escapeHtml(codeFile)}</div>
+      <div class="nb-cb">
+${codeMarkup}
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const tCount = ${tables.length};
+    const cCount = ${codeLines.length};
+    tl.fromTo("#nb-p", { opacity: 0, y: 24, rotation: -2.2 }, { opacity: 1, y: 0, rotation: -1.4, duration: 0.35, ease: "power3.out" }, 0.05);
+    for (let i = 0; i < tCount; i++) {
+      tl.fromTo("#wbt-" + i, { opacity: 0, scale: 0.88 }, { opacity: 1, scale: 1, duration: 0.28, ease: "back.out(1.5)" }, 0.2 + i * 0.32);
+    }
+    const codeT = 0.35 + tCount * 0.32;
+    tl.to("#nb-arr", { opacity: 1, duration: 0.1 }, codeT);
+    tl.to("#nb-path", { strokeDashoffset: 0, duration: 0.35, ease: "power2.out" }, codeT);
+    tl.fromTo("#nb-c", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, codeT + 0.18);
+    for (let i = 0; i < cCount; i++) {
+      tl.fromTo("#nbc-" + i, { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: 0.2, ease: "power2.out" }, codeT + 0.34 + i * 0.2);
+    }
+    tl.to("#root", { opacity: 0, duration: 0.2, ease: "power2.in" }, ${outStart.toFixed(3)});
+    window.__timelines["${escapeHtml(compId)}"] = tl;
+  </script>
+</template>`;
+}
+
+function buildWbFiletreeHtml({ compId, width, height, duration, isPortrait, props = {} }) {
+  const leftTitle = props.leftTitle || "Proje Özeti";
+  const folderName = props.folderName || "proje/";
+  const files = Array.isArray(props.files) && props.files.length
+    ? props.files.slice(0, 5)
+    : [
+        { name: "src/", ok: false },
+        { name: ".git/", ok: false },
+        { name: ".gitignore", ok: true },
+        { name: "README.md", ok: true }
+      ];
+  const outStart = Math.max(0.7, duration - 0.22);
+
+  const filesMarkup = files
+    .map(
+      (f, i) => `          <div id="wbf-${i}" class="ft-row">
+            <span class="ft-name">${escapeHtml(f.name)}</span>
+            ${f.ok ? `<span class="ft-ok">&#10003;</span>` : ""}
+          </div>`
+    )
+    .join("\n");
+
+  return `<template>
+  <style>
+    ${fontFacesCss()}
+    #root {
+      position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      padding: ${isPortrait ? "340px 80px 460px 80px" : "120px 140px"};
+      box-sizing: border-box; font-family: 'Sora', sans-serif;
+    }
+    .ft-wrap {
+      width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center;
+    }
+    .ft-card {
+      border-radius: 18px; background: #FFFFFF; border: 3px solid #0F172A;
+      box-shadow: 10px 10px 0 #0F172A; overflow: hidden; opacity: 0;
+    }
+    .ft-h {
+      padding: 14px 20px; background: #1E2430; color: #FFFFFF;
+      font-family: 'Consolas', monospace; font-weight: 700; font-size: ${isPortrait ? 24 : 21}px;
+    }
+    .ft-b { padding: 22px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .sk-bar { height: 18px; border-radius: 8px; background: #E2E8F0; }
+    .sk-bar.s { width: 65%; }
+    .sk-bar.hl { background: ${BRAND.colors.primary}33; border: 1.5px solid ${BRAND.colors.primary}; }
+    .ft-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-radius: 10px; background: #F8FAFC; border: 1.5px solid #E2E8F0;
+      font-family: 'Consolas', monospace; font-size: ${isPortrait ? 23 : 20}px; font-weight: 700; color: #0F172A;
+      opacity: 0;
+    }
+    .ft-ok {
+      width: 28px; height: 28px; border-radius: 999px; background: #10B981; color: #FFFFFF;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+  </style>
+  <div id="root" data-composition-id="${escapeHtml(compId)}" data-width="${width}" data-height="${height}" data-layout-ignore>
+    <div class="ft-wrap">
+      <div id="ft-l" class="ft-card">
+        <div class="ft-h">${escapeHtml(leftTitle)}</div>
+        <div class="ft-b">
+          <div class="sk-bar hl"></div>
+          <div class="sk-bar"></div>
+          <div class="sk-bar s"></div>
+          <div class="sk-bar"></div>
+        </div>
+      </div>
+      <div id="ft-r" class="ft-card">
+        <div class="ft-h">${escapeHtml(folderName)}</div>
+        <div class="ft-b">
+${filesMarkup}
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const count = ${files.length};
+    tl.fromTo("#ft-l", { opacity: 0, x: -24, rotation: -3 }, { opacity: 1, x: 0, rotation: -1.8, duration: 0.36, ease: "back.out(1.4)" }, 0.08);
+    tl.fromTo("#ft-r", { opacity: 0, x: 24, rotation: 3 }, { opacity: 1, x: 0, rotation: 1.8, duration: 0.36, ease: "back.out(1.4)" }, 0.18);
+    for (let i = 0; i < count; i++) {
+      tl.fromTo("#wbf-" + i, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out" }, 0.36 + i * 0.22);
+    }
+    tl.to("#root", { opacity: 0, duration: 0.2, ease: "power2.in" }, ${outStart.toFixed(3)});
+    window.__timelines["${escapeHtml(compId)}"] = tl;
+  </script>
+</template>`;
+}
+
 export const KIT_COMPONENTS = {
   callout: {
     label: "Vurgu / Alıntı Kartı",
@@ -1790,6 +2179,38 @@ export const KIT_COMPONENTS = {
     zIndex: 18,
     propsDoc: "headline, highlight, subtitle, mascot",
     build: buildPunchFullHtml
+  },
+  "wb-hook": {
+    label: "Whiteboard Açılış Hook Kartı (Halftone + 3D Başlık)",
+    defaultDuration: 1.4,
+    defaultSfx: "pop",
+    zIndex: 19,
+    propsDoc: "title, banner, mascot (veya image), accentColor",
+    build: buildWbHookHtml
+  },
+  "wb-checklist": {
+    label: "Whiteboard Checklist Penceresi + SVG Ok + Yasak Kartı",
+    defaultDuration: 4.0,
+    defaultSfx: "pop-soft",
+    zIndex: 16,
+    propsDoc: "filename, items[] ({ text, done, struck }), sideTitle, accentColor",
+    build: buildWbChecklistHtml
+  },
+  "wb-notebook": {
+    label: "Whiteboard Bantlı Defter ERD + Kavisli Ok + Kod Penceresi",
+    defaultDuration: 4.8,
+    defaultSfx: "key-click",
+    zIndex: 16,
+    propsDoc: "tables[] ({ name, fields[] }), codeFile, codeLines[], highlightLine",
+    build: buildWbNotebookHtml
+  },
+  "wb-filetree": {
+    label: "Whiteboard Çift Kart: Proje Özeti + Tikli Dosya Ağacı",
+    defaultDuration: 3.6,
+    defaultSfx: "chime",
+    zIndex: 16,
+    propsDoc: "leftTitle, folderName, files[] ({ name, ok })",
+    build: buildWbFiletreeHtml
   }
 };
 

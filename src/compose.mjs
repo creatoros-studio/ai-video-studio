@@ -185,7 +185,8 @@ function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge
 </template>`;
 }
 
-function buildCaptionsHtml({ width, height, isPortrait, captionGroups }) {
+function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "dark" }) {
+  const isLight = theme === "light";
   const bottomPx = isPortrait
     ? BRAND.formats.reels.captionBottomPx
     : BRAND.formats.youtube.captionBottomPx;
@@ -259,13 +260,15 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups }) {
       line-height: 1.06;
       letter-spacing: 0.02em;
       text-transform: uppercase;
-      color: ${BRAND.colors.white};
+      color: ${isLight ? "#0F172A" : BRAND.colors.white};
       padding: 4px 12px;
       border-radius: 12px;
       background: transparent;
-      -webkit-text-stroke: 3px rgba(11, 15, 23, 0.94);
-      paint-order: stroke fill;
-      text-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);
+      ${
+        isLight
+          ? "text-shadow: 0 2px 10px rgba(255, 255, 255, 0.9);"
+          : "-webkit-text-stroke: 3px rgba(11, 15, 23, 0.94); paint-order: stroke fill; text-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);"
+      }
     }
   </style>
   <div id="root" data-composition-id="captions" data-width="${width}" data-height="${height}">
@@ -310,7 +313,7 @@ ${groupsMarkup}
         );
         tl.to(
           wEl,
-          { backgroundColor: "transparent", scale: 1, duration: 0.05, ease: "power2.in" },
+          { backgroundColor: "transparent", color: "${isLight ? "#0F172A" : "#FFFFFF"}", scale: 1, duration: 0.05, ease: "power2.in" },
           Math.max(ws + 0.05, we - 0.04)
         );
       }
@@ -585,7 +588,7 @@ export function buildHyperframesProject({
       const externalMediaProp =
         renderItem.type === "broll" || renderItem.type === "broll-full"
           ? "src"
-          : renderItem.type === "collage-card"
+          : renderItem.type === "collage-card" || renderItem.type === "wb-hook"
             ? "image"
             : null;
       if (
@@ -694,6 +697,46 @@ export function buildHyperframesProject({
     })
     .join("\n");
 
+  const theme = kitPlan?.theme === "light" ? "light" : "dark";
+  const canvasBg = theme === "light" ? "#FFFFFF" : BRAND.colors.darkBg;
+  const pipPresets = isPortrait
+    ? {
+        full: { x: 0, y: 0, scale: 1, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)" },
+        "top-center": { x: 0, y: -420, scale: 0.44, opacity: 1, clipPath: "inset(10% 0% 24% 0% round 56px)" },
+        "top-right": { x: 295, y: -620, scale: 0.28, opacity: 1, clipPath: "inset(10% 0% 26% 0% round 72px)" },
+        "top-left": { x: -295, y: -620, scale: 0.28, opacity: 1, clipPath: "inset(10% 0% 26% 0% round 72px)" },
+        hidden: { x: 0, y: -620, scale: 0.2, opacity: 0, clipPath: "inset(10% 0% 26% 0% round 72px)" }
+      }
+    : {
+        full: { x: 0, y: 0, scale: 1, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)" },
+        "top-center": { x: 0, y: -250, scale: 0.36, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 48px)" },
+        "top-right": { x: 640, y: -320, scale: 0.28, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 56px)" },
+        "top-left": { x: -640, y: -320, scale: 0.28, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 56px)" },
+        hidden: { x: 640, y: -320, scale: 0.2, opacity: 0, clipPath: "inset(0% 0% 0% 0% round 56px)" }
+      };
+
+  const pipEvents = Array.isArray(kitPlan?.pipLayout)
+    ? kitPlan.pipLayout
+        .filter((e) => e && pipPresets[e.mode])
+        .map((e) => ({
+          start: Math.max(0, Number(e.start) || 0),
+          mode: e.mode,
+          duration: Math.max(0.15, Number(e.duration) || 0.42)
+        }))
+        .sort((a, b) => a.start - b.start)
+    : [];
+
+  const pipScriptLines = pipEvents
+    .map((ev, idx) => {
+      const p = pipPresets[ev.mode];
+      const propsStr = `x: ${p.x}, y: ${p.y}, scale: ${p.scale}, opacity: ${p.opacity}, clipPath: ${JSON.stringify(p.clipPath)}`;
+      if (idx === 0 && ev.start <= 0.05) {
+        return `      mainTl.set("#footage-pip", { ${propsStr} }, 0);`;
+      }
+      return `      mainTl.to("#footage-pip", { ${propsStr}, duration: ${ev.duration.toFixed(3)}, ease: "power3.inOut" }, ${ev.start.toFixed(3)});`;
+    })
+    .join("\n");
+
   const indexHtml = `<!DOCTYPE html>
 <html
   lang="tr"
@@ -711,14 +754,14 @@ export function buildHyperframesProject({
         width: ${width}px;
         height: ${height}px;
         overflow: hidden;
-        background: ${BRAND.colors.darkBg};
+        background: ${canvasBg};
       }
       #root {
         position: relative;
         width: ${width}px;
         height: ${height}px;
         overflow: hidden;
-        background: ${BRAND.colors.darkBg};
+        background: ${canvasBg};
       }
     </style>
   </head>
@@ -731,22 +774,25 @@ export function buildHyperframesProject({
       data-width="${width}"
       data-height="${height}"
     >
-      <video
-        id="footage"
-        class="clip"
-        src="assets/footage.mp4"
-        playsinline
-        data-has-audio="true"
-        data-start="0"
-        data-duration="${cleanVideoDur}"
-        data-track-index="0"
-        style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;object-fit:cover;z-index:1;"
-      ></video>${brandOverlayHostTag}${kitHostTags}${captionsHostTag}${outroHostTag}${musicTag}${kitSfxTags}
+      <div id="footage-pip" style="position:absolute;inset:0;z-index:2;overflow:hidden;">
+        <video
+          id="footage"
+          class="clip"
+          src="assets/footage.mp4"
+          playsinline
+          data-has-audio="true"
+          data-start="0"
+          data-duration="${cleanVideoDur}"
+          data-track-index="0"
+          style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;object-fit:cover;"
+        ></video>
+      </div>${brandOverlayHostTag}${kitHostTags}${captionsHostTag}${outroHostTag}${musicTag}${kitSfxTags}
     </div>
     <script>
       window.__timelines = window.__timelines || {};
       const mainTl = gsap.timeline({ paused: true });
 ${zoomScriptLines}
+${pipScriptLines}
       window.__timelines["main"] = mainTl;
     </script>
   </body>
@@ -766,7 +812,7 @@ ${zoomScriptLines}
   if (captionGroups.length) {
     fs.writeFileSync(
       path.join(compsDir, "captions.html"),
-      buildCaptionsHtml({ width, height, isPortrait, captionGroups }),
+      buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme }),
       "utf8"
     );
   }
