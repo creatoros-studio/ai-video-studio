@@ -698,7 +698,10 @@ export function buildHyperframesProject({
     .join("\n");
 
   const theme = kitPlan?.theme === "light" ? "light" : "dark";
-  const canvasBg = theme === "light" ? "#FFFFFF" : BRAND.colors.darkBg;
+  const canvasBgCss =
+    theme === "light"
+      ? `background: radial-gradient(rgba(37, 99, 235, 0.14) 2px, transparent 2px), #F7F5F0; background-size: 22px 22px, 100% 100%;`
+      : `background: ${BRAND.colors.darkBg};`;
   const pipPresets = isPortrait
     ? {
         full: { x: 0, y: 0, scale: 1, opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)" },
@@ -754,14 +757,14 @@ export function buildHyperframesProject({
         width: ${width}px;
         height: ${height}px;
         overflow: hidden;
-        background: ${canvasBg};
+        ${canvasBgCss}
       }
       #root {
         position: relative;
         width: ${width}px;
         height: ${height}px;
         overflow: hidden;
-        background: ${canvasBg};
+        ${canvasBgCss}
       }
     </style>
   </head>
