@@ -3,6 +3,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { BRAND } from "../brand.config.mjs";
 import { probeVideo } from "./ingest.mjs";
+import { auditSpeechCuts, loadCutJoins } from "./audio-audit.mjs";
+import { reviewCutsWithGemini, DEFAULT_GEMINI_MODEL } from "./gemini-review.mjs";
 
 function runFfmpegStderr(args) {
   const res = spawnSync("ffmpeg", args, {
@@ -139,9 +141,52 @@ export function measureAudioLevels(videoPath) {
 }
 
 /**
+ * Gemini'nin sıkışık/kesik bulduğu kesimler için work/nefes.json önerisi üretir.
+ * Kesimden önceki kelime, footage zaman çizgisindeki transkriptten bulunur; "at" kaynak videodaki
+ * saniyedir (kesimden bağımsız, yeniden işlemede de aynı yeri gösterir). Önerilen pay, şu anki payın
+ * ~150 ms fazlasıdır ve asıl duraklamayı geçmez.
+ */
+export function suggestBreathHolds(review, joins, transcriptPath) {
+  const kinds = new Set(["tokezleme", "nefes_kesik", "hece_kesik"]);
+  let words = [];
+  try {
+    words = JSON.parse(fs.readFileSync(transcriptPath, "utf8")).words || [];
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const item of review.items || []) {
+    if (!item.issue || !kinds.has(item.type) || !joins.length) continue;
+    const join = joins.reduce((b, j) => (Math.abs(j - item.time) < Math.abs(b - item.time) ? j : b), joins[0]);
+    if (Math.abs(join - item.time) > 0.8) continue;
+    let idx = -1;
+    for (let i = 0; i < words.length - 1; i++) {
+      if (words[i].end <= join + 0.05 && words[i + 1].start >= join - 0.05) idx = i;
+    }
+    if (idx < 0) continue;
+    const prev = words[idx];
+    const next = words[idx + 1];
+    const current = next.start - prev.end;
+    const original =
+      Number.isFinite(next.sourceStart) && Number.isFinite(prev.sourceEnd) ? next.sourceStart - prev.sourceEnd : current;
+    const sec = Number(Math.min(original, current + 0.15).toFixed(2));
+    if (sec <= current + 0.02) continue; // kaynakta daha fazla sessizlik yok
+    out.push({
+      after: prev.text,
+      at: Number((prev.sourceEnd ?? prev.end).toFixed(2)),
+      sec,
+      current: Number(current.toFixed(2)),
+      original: Number(original.toFixed(2)),
+      reason: item.note
+    });
+  }
+  return out;
+}
+
+/**
  * Run full visual & audio QA on a rendered slug output/<slug>/<slug>.mp4.
  */
-export function runVideoQa(slug, { freezeMinSec = 2.5 } = {}) {
+export function runVideoQa(slug, { freezeMinSec = 2.5, gemini = false, geminiModel = DEFAULT_GEMINI_MODEL } = {}) {
   const outRoot = path.join(BRAND.root, "output", slug);
   const workDir = path.join(outRoot, "work");
   const mp4Path = path.join(outRoot, `${slug}.mp4`);
@@ -156,9 +201,53 @@ export function runVideoQa(slug, { freezeMinSec = 2.5 } = {}) {
   const frozenSegments = detectFrozenSegments(mp4Path, { minDurationSec: freezeMinSec });
   const audio = meta.hasAudio ? measureAudioLevels(mp4Path) : { warnings: ["Videoda ses akışı yok."] };
 
+  // Konuşma kesimi denetimi: efekt/müzik eklenmemiş kesilmiş konuşma üzerinde yapılır (render'daki SFX
+  // kesik izlerini maskeleyebilir). Kameralı akışta bu project/assets/footage.mp4'tür.
+  let speechAudit = null;
+  let geminiReview = null;
+  const footagePath = path.join(outRoot, "project", "assets", "footage.mp4");
+  if (fs.existsSync(footagePath) && probeVideo(footagePath).hasAudio) {
+    const joins = loadCutJoins(workDir, probeVideo(footagePath).duration);
+    speechAudit = auditSpeechCuts(footagePath, { joins, clipDir: path.join(workDir, "dinle") });
+    if (gemini) {
+      // Bağımsız kulak: bütün kesim noktaları + yerel denetimin adayları (bosluk hariç)
+      const points = [
+        ...joins.map((t) => ({ time: t, source: "kesim" })),
+        ...speechAudit.candidates.filter((c) => c.type !== "bosluk").map((c) => ({ time: c.time, source: c.type }))
+      ];
+      geminiReview = reviewCutsWithGemini({
+        audioPath: footagePath,
+        points,
+        outDir: path.join(workDir, "gemini-inceleme"),
+        model: geminiModel
+      });
+      geminiReview.breathSuggestions = suggestBreathHolds(geminiReview, joins, path.join(outRoot, "project", "assets", "transcript.json"));
+      if (geminiReview.breathSuggestions.length) {
+        fs.writeFileSync(
+          path.join(workDir, "nefes-onerileri.json"),
+          JSON.stringify(geminiReview.breathSuggestions.map(({ after, at, sec }) => ({ after, at, sec })), null, 2),
+          "utf8"
+        );
+      }
+    }
+  } else if (gemini) {
+    geminiReview = { skipped: "kesilmiş konuşma kaydı (project/assets/footage.mp4) yok", items: [] };
+  }
+
   const warnings = [...(audio.warnings || [])];
   if (frozenSegments.length) {
     warnings.push(`${frozenSegments.length} adet uzun donuk bölüm tespit edildi (>= ${freezeMinSec}s).`);
+  }
+  const listenCount = speechAudit ? speechAudit.candidates.filter((c) => c.type !== "bosluk").length : 0;
+  if (listenCount) {
+    warnings.push(`Konuşma kesiminde dinlenecek ${listenCount} yer var (klipler: work/dinle/).`);
+  }
+  if (geminiReview && geminiReview.audioProcessed === false) {
+    warnings.push("Gemini sesi işleyemediğini bildirdi; kulak denetimi geçersiz.");
+  }
+  const geminiIssues = (geminiReview?.items || []).filter((i) => i.issue);
+  if (geminiIssues.length) {
+    warnings.push(`Gemini ${geminiIssues.length} kesimde duyulur kusur bildirdi (klipler: work/gemini-inceleme/).`);
   }
 
   const report = {
@@ -175,6 +264,8 @@ export function runVideoQa(slug, { freezeMinSec = 2.5 } = {}) {
     },
     frozenSegments,
     audio,
+    speechAudit,
+    geminiReview,
     warnings
   };
 

@@ -1,5 +1,17 @@
 import { BRAND } from "../../brand.config.mjs";
 
+/**
+ * Alta yaslanan (justify-content: flex-end) kartların altyazı bandına girmemesi için bırakılan
+ * alt boşluk. Altyazı `captionBottomPx`'ten başlar ve iki satıra kadar uzar
+ * (9:16'da ~180px, 16:9'da ~100px); üstüne biraz nefes payı eklenir.
+ * Bu bileşenler `data-layout-ignore` taşıdığı için HyperFrames check çakışmayı göremez.
+ */
+function captionClearPx(isPortrait) {
+  return isPortrait
+    ? BRAND.formats.reels.captionBottomPx + 250
+    : BRAND.formats.youtube.captionBottomPx + 120;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -1758,7 +1770,7 @@ function buildWbChecklistHtml({ compId, width, height, duration, isPortrait, pro
     #root {
       position: absolute; inset: 0; pointer-events: none; overflow: hidden;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-      padding: ${isPortrait ? "520px 96px 460px 96px" : "200px 140px 140px 140px"};
+      padding: ${isPortrait ? "520px 96px" : "200px 140px"} ${captionClearPx(isPortrait)}px ${isPortrait ? "96px" : "140px"};
       box-sizing: border-box; font-family: 'Sora', sans-serif;
     }
     .wbc-stage {
@@ -1882,7 +1894,7 @@ function buildWbNotebookHtml({ compId, width, height, duration, isPortrait, prop
     #root {
       position: absolute; inset: 0; pointer-events: none; overflow: hidden;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-      padding: ${isPortrait ? "420px 88px 440px 88px" : "160px 140px 120px 140px"};
+      padding: ${isPortrait ? "420px 88px" : "160px 140px"} ${captionClearPx(isPortrait)}px ${isPortrait ? "88px" : "140px"};
       box-sizing: border-box; font-family: 'Sora', sans-serif;
     }
     .nb-paper {
