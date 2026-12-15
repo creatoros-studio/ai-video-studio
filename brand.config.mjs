@@ -78,6 +78,11 @@ export const BRAND = {
     transcriptBreathSec: 0.16,
     // Cümle sonundaki (. ! ?) duraklamada bırakılan pay
     transcriptSentenceBreathSec: 0.24,
+    // Nefes payı, asıl duraklamanın gapSec'i aşan kısmının bu oranı kadar büyür (uzun, bilinçli duraklama
+    // daha fazla pay alır). 0 verilirse her duraklama sabit paya iner (eski davranış).
+    transcriptBreathScale: 0.3,
+    transcriptBreathMaxSec: 0.35,
+    transcriptSentenceBreathMaxSec: 0.6,
     // İlk kelimeden önce / son kelimeden sonra bırakılan pay
     transcriptHeadPadSec: 0.2,
     transcriptTailPadSec: 0.35,
@@ -92,6 +97,10 @@ export const BRAND = {
     clapMinSurroundingSilenceSec: 0.5,
 
     musicVolume: 0.14,
+    // Render sonrası son mix bu ses yüksekliğine getirilir (Instagram/YouTube -14 LUFS civarını hedefler).
+    // Kapatmak için: --no-loudnorm
+    targetLufs: -14,
+    targetTruePeakDb: -1.5,
     // Whisper'a her videoda verilen ipuçları: yalnızca marka / özel isimler.
     // Videoya özel terimler için: --hotwords "React, Supabase"
     whisperHotwords: "Kıdıman, KIDIMAN"

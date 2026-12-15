@@ -96,6 +96,52 @@ export function normalizeVideo(inputPath, outputPath, { targetFps = 30 } = {}) {
   return probeVideo(outputPath);
 }
 
+/**
+ * Render edilmiş videonun son mixini iki geçişli EBU R128 loudnorm ile hedef LUFS'a getirir.
+ * Görüntü yeniden kodlanmaz (-c:v copy); yalnızca ses yeniden kodlanır.
+ * Ölçüm sessizlik/çok kısa ses yüzünden başarısız olursa dosyaya dokunmaz ve null döner.
+ */
+export function masterLoudness(
+  videoPath,
+  { targetLufs = BRAND.audio.targetLufs ?? -14, truePeakDb = BRAND.audio.targetTruePeakDb ?? -1.5, lra = 11 } = {}
+) {
+  const filterBase = `loudnorm=I=${targetLufs}:TP=${truePeakDb}:LRA=${lra}`;
+  const measure = spawnSync(
+    "ffmpeg",
+    ["-hide_banner", "-i", videoPath, "-vn", "-af", `${filterBase}:print_format=json`, "-f", "null", "-"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 25 * 1024 * 1024 }
+  );
+  const jsonMatch = (measure.stderr || "").match(/\{[^{}]*"input_i"[^{}]*\}/);
+  if (measure.status !== 0 || !jsonMatch) return null;
+  const m = JSON.parse(jsonMatch[0]);
+  const inputI = Number(m.input_i);
+  if (!Number.isFinite(inputI) || inputI < -70) return null;
+
+  const tmpPath = videoPath.replace(/(\.[^.]+)?$/, ".loudnorm-tmp$1");
+  const filter =
+    `${filterBase}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
+    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  const res = spawnSync(
+    "ffmpeg",
+    [
+      "-y", "-hide_banner", "-i", videoPath,
+      "-map", "0:v:0", "-map", "0:a:0",
+      "-c:v", "copy",
+      "-af", filter,
+      "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+      "-movflags", "+faststart",
+      tmpPath
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 25 * 1024 * 1024 }
+  );
+  if (res.status !== 0 || !fs.existsSync(tmpPath)) {
+    fs.rmSync(tmpPath, { force: true });
+    throw new Error(`FFmpeg loudnorm hatası:\n${(res.stderr || "").slice(-800)}`);
+  }
+  fs.renameSync(tmpPath, videoPath);
+  return { inputLufs: inputI, inputTruePeakDb: Number(m.input_tp), targetLufs, truePeakDb };
+}
+
 export function detectSilences(
   filePath,
   {

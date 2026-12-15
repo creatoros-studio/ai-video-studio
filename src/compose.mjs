@@ -266,7 +266,8 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "
       background: transparent;
       ${
         isLight
-          ? "text-shadow: 0 2px 10px rgba(255, 255, 255, 0.9);"
+          ? // Kontur rengi değişkende: vurgulu kelimede mavi zemine karışsın diye GSAP ile değiştirilir
+            "--cap-stroke: rgba(255, 255, 255, 0.92); -webkit-text-stroke: 4px var(--cap-stroke); paint-order: stroke fill; text-shadow: 0 3px 12px rgba(15, 23, 42, 0.16);"
           : "-webkit-text-stroke: 3px rgba(11, 15, 23, 0.94); paint-order: stroke fill; text-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);"
       }
     }
@@ -280,6 +281,11 @@ ${groupsMarkup}
     const tl = gsap.timeline({ paused: true });
     const groups = ${groupsJson};
     const accent = "${BRAND.colors.primary}";
+    // Açık temada beyaz yazı + beyaz kontur harfleri şişirip iç boşlukları kapatıyordu:
+    // vurgu anında kontur zeminle aynı renge geçer, vurgu bitince beyaza döner.
+    const isLight = ${isLight ? "true" : "false"};
+    const strokeOn = isLight ? { "--cap-stroke": accent } : {};
+    const strokeOff = isLight ? { "--cap-stroke": "rgba(255, 255, 255, 0.92)" } : {};
 
     for (const g of groups) {
       const groupEl = document.getElementById("cg-" + g.id);
@@ -308,12 +314,12 @@ ${groupsMarkup}
 
         tl.to(
           wEl,
-          { backgroundColor: accent, color: "#FFFFFF", scale: 1.06, duration: 0.05, ease: "power2.out" },
+          { backgroundColor: accent, color: "#FFFFFF", ...strokeOn, scale: 1.06, duration: 0.05, ease: "power2.out" },
           ws
         );
         tl.to(
           wEl,
-          { backgroundColor: "transparent", color: "${isLight ? "#0F172A" : "#FFFFFF"}", scale: 1, duration: 0.05, ease: "power2.in" },
+          { backgroundColor: "transparent", color: "${isLight ? "#0F172A" : "#FFFFFF"}", ...strokeOff, scale: 1, duration: 0.05, ease: "power2.in" },
           Math.max(ws + 0.05, we - 0.04)
         );
       }

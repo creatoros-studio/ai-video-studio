@@ -93,6 +93,14 @@ export function retimeWords(words, keepSegments) {
  *  - ilk kelimeden önceki ve son kelimeden sonraki boşluk (pay bırakarak)
  *  - kelimeler arasında gapSec'ten uzun duraklamalar, doğal bir nefes payına indirilir
  * Konuşma dışı sesler (alkış, tıkırtı) kelime olmadığından kendiliğinden kesilir.
+ *
+ * Nefes payı: kısaltılan duraklamada bırakılan pay, konuşmacının asıl duraklamasıyla orantılı büyür
+ * (breathScale). Kısa duraklama hızlı kurgu ritmini korur; uzun, bilinçli bir duraklama (ör. kapanış
+ * cümlesinden önceki vurgu) daha fazla pay alır. En fazla breathMaxSec / sentenceBreathMaxSec.
+ * `holds` ile belirli duraklamalara elle pay verilir (work/nefes.json):
+ *   { "after": "düzeltiyorum", "sec": 0.45 }   bu kelimeden sonraki duraklama (her geçişi; "nth": 2 ile yalnızca 2.si)
+ *   { "at": 24.79, "sec": 0.45 }               kaynak videoda bu saniyede biten kelimeden sonraki duraklama
+ * Pay hiçbir zaman asıl duraklamadan uzun olamaz; olmayan bir sessizlik eklenmez.
  */
 export function computeTranscriptCutPlan(
   words,
@@ -103,6 +111,10 @@ export function computeTranscriptCutPlan(
     gapSec = BRAND.audio.transcriptGapSec ?? 0.5,
     breathSec = BRAND.audio.transcriptBreathSec ?? 0.16,
     sentenceBreathSec = BRAND.audio.transcriptSentenceBreathSec ?? 0.24,
+    breathScale = BRAND.audio.transcriptBreathScale ?? 0.3,
+    breathMaxSec = BRAND.audio.transcriptBreathMaxSec ?? 0.35,
+    sentenceBreathMaxSec = BRAND.audio.transcriptSentenceBreathMaxSec ?? 0.6,
+    holds = [],
     headPadSec = BRAND.audio.transcriptHeadPadSec ?? 0.2,
     tailPadSec = BRAND.audio.transcriptTailPadSec ?? 0.35
   } = {}
@@ -134,16 +146,59 @@ export function computeTranscriptCutPlan(
   const tailStart = explicitEnd ? windowEndLimit : Math.min(windowEndLimit, last.end + tailPadSec);
   if (tailStart < duration) deletes.push({ start: tailStart, end: duration, reason: "konuşma sonrası boşluk" });
 
+  // Elle verilen nefes payları: hangi duraklamaya (önceki kelimenin indeksi) ne kadar pay
+  const holdByIndex = new Map();
+  const holdsApplied = [];
+  const holdsUnmatched = [];
+  const tokenAt = inWindow.map((w) => normalizeToken(w.text));
+  for (const h of Array.isArray(holds) ? holds : []) {
+    const sec = Number(h?.sec);
+    if (!Number.isFinite(sec) || sec <= 0) continue;
+    const matches = [];
+    if (Number.isFinite(Number(h.at))) {
+      const at = Number(h.at);
+      let best = -1;
+      for (let i = 0; i < inWindow.length - 1; i++) {
+        const src = inWindow[i].sourceEnd ?? inWindow[i].end;
+        if (Math.abs(src - at) <= 0.35 && (best < 0 || Math.abs(src - at) < Math.abs((inWindow[best].sourceEnd ?? inWindow[best].end) - at))) best = i;
+      }
+      if (best >= 0) matches.push(best);
+    } else if (h.after) {
+      const target = normalizeToken(h.after);
+      let n = 0;
+      for (let i = 0; i < inWindow.length - 1; i++) {
+        if (tokenAt[i] !== target) continue;
+        n += 1;
+        if (!h.nth || Number(h.nth) === n) matches.push(i);
+      }
+    }
+    if (!matches.length) holdsUnmatched.push(h);
+    for (const i of matches) {
+      holdByIndex.set(i, Math.max(holdByIndex.get(i) || 0, sec));
+      holdsApplied.push({ after: inWindow[i].text, at: round3(inWindow[i].end), sec });
+    }
+  }
+
   for (let i = 1; i < inWindow.length; i++) {
     const prev = inWindow[i - 1];
     const next = inWindow[i];
     const gap = next.start - prev.end;
     if (gap < gapSec) continue;
-    const keep = /[.!?…]$/.test(prev.text || "") ? sentenceBreathSec : breathSec;
+    const sentenceEnd = /[.!?…]$/.test(prev.text || "");
+    const base = sentenceEnd ? sentenceBreathSec : breathSec;
+    const cap = sentenceEnd ? sentenceBreathMaxSec : breathMaxSec;
+    // Uzun duraklama daha fazla pay alır: base + ölçek × (fazlalık), üst sınırla
+    let keep = Math.min(Math.max(base, base + breathScale * (gap - gapSec)), Math.max(base, cap));
+    let why = "";
+    if (holdByIndex.has(i - 1)) {
+      keep = holdByIndex.get(i - 1);
+      why = " (nefes.json)";
+    }
+    keep = Math.min(keep, gap);
     const delStart = prev.end + keep / 2;
     const delEnd = next.start - keep / 2;
     if (delEnd - delStart > 0.05) {
-      deletes.push({ start: delStart, end: delEnd, reason: `duraklama ${gap.toFixed(2)}s → ${keep.toFixed(2)}s` });
+      deletes.push({ start: delStart, end: delEnd, reason: `duraklama ${gap.toFixed(2)}s → ${keep.toFixed(2)}s${why}` });
     }
   }
 
@@ -155,7 +210,9 @@ export function computeTranscriptCutPlan(
     keepSegments,
     deleteRanges,
     totalRemovedSec: round3(Math.max(0, duration - outputDuration)),
-    outputDuration: round3(outputDuration)
+    outputDuration: round3(outputDuration),
+    holdsApplied,
+    holdsUnmatched
   };
 }
 
@@ -189,6 +246,38 @@ export function normalizeToken(text) {
 // kelimenin ilk 5 harfini kaba bir kök olarak kullanırız.
 const stemOf = (token) => Array.from(token).slice(0, 5).join("");
 
+// Çekim sırasında kameraya değil ekibe/kendine söylenen sözler ("tamam, bunu son bir kez daha
+// yapalım", "baştan alıyorum", "kayıt başladı mı"). Normalize edilmiş, boşlukla birleştirilmiş
+// token dizisi üzerinde aranır (JS'deki \b Türkçe harflerde çalışmadığı için boşluk sınırı kullanılır).
+const SLATE_PATTERNS = [
+  /(^| )(son )?bir (kez|kere|defa) daha (yapalım|alalım|çekelim|deneyelim|başlayalım|alıyorum|çekiyorum|deniyorum|başlıyorum)( |$)/u,
+  /(^| )(baştan|tekrar|yeniden) (alalım|alıyorum|alıyoruz|başlıyorum|başlayalım|çekelim|çekiyorum|deneyelim|deniyorum)( |$)/u,
+  /(^| )(kayıt başladı mı|kaydediyor mu|çekiyor mu|kayıtta mıyız|ses geliyor mu)( |$)/u,
+  /(^| )(bir daha|bir dahakine|yanlış oldu|olmadı) (yapalım|alalım|çekelim|baştan)( |$)/u
+];
+
+// Çekim sözünün yanında tek başına anlam taşımayan kelimeler ("tamam, bunu ...", "hadi ...")
+const SLATE_FILLERS = new Set(
+  "tamam evet okey ok hadi peki bunu şunu onu o zaman ya şimdi bir dakika pardon kusura bakmayın aynen arkadaşlar".split(" ")
+);
+
+/**
+ * Cümlede çekim sözü var mı? `pure`: cümle yalnızca çekim sözü + dolgu kelimelerinden oluşuyor
+ * ("Tamam, bunu son bir kez daha yapalım."). "Bu projeyi bir kez daha yapalım dedim" gibi
+ * içerik cümleleri eşleşse de pure olmaz ve otomatik kesilmez.
+ */
+function classifySlate(text) {
+  const norm = String(text ?? "")
+    .split(/\s+/)
+    .map(normalizeToken)
+    .filter(Boolean)
+    .join(" ");
+  const re = SLATE_PATTERNS.find((p) => p.test(norm));
+  if (!re) return null;
+  const leftover = norm.replace(re, " ").split(" ").filter((t) => t && !SLATE_FILLERS.has(t));
+  return { pure: leftover.length === 0 };
+}
+
 function segmentWords(words, { gapBreakSec = 0.8, maxSegSec = 14 } = {}) {
   const segs = [];
   let startIdx = 0;
@@ -207,6 +296,7 @@ function segmentWords(words, { gapBreakSec = 0.8, maxSegSec = 14 } = {}) {
         start: slice[0].start,
         end: slice[slice.length - 1].end,
         text: slice.map((w) => w.text).join(" "),
+        wordCount: slice.length,
         stems: slice
           .map((w) => normalizeToken(w.text))
           .filter((t) => Array.from(t).length >= 3 && !TR_STOPWORDS.has(t))
@@ -291,8 +381,30 @@ export function findMistakeCandidates(words) {
     });
   }
 
-  // 3) Tekrar çekimler (aynı cümle yeniden söylenmiş)
   const segs = segmentWords(words);
+
+  // 3) Çekim sözleri ("tamam, bunu son bir kez daha yapalım"): cümle bir sonraki cümlenin
+  // başına kadar kesilir. Yalnızca ÖNERİDİR: "Tamam, bunu son bir kez daha yapalım" gibi bir açılış
+  // kasıtlı bir hook olabilir, bu yüzden --apply-mistakes auto bu türü asla kesmez (elle approve gerekir).
+  const slates = [];
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const slate = classifySlate(seg.text);
+    if (!slate) continue;
+    const next = segs[i + 1];
+    slates.push({
+      type: "slate",
+      confidence: i <= 1 && slate.pure ? "high" : "medium",
+      start: round3(seg.start),
+      end: round3(next ? next.start : seg.end + 0.1),
+      removes: seg.text,
+      keeps: next ? next.text : null,
+      context: null,
+      note: "çekim sözü olabilir; kasıtlı bir açılışsa (ör. \"yeniden başlıyoruz\" hook'u) kesmeyin — yalnızca elle onayla kesilir"
+    });
+  }
+
+  // 4) Tekrar çekimler (aynı cümle yeniden söylenmiş)
   const retakes = [];
   for (let i = 0; i < segs.length; i++) {
     if (segs[i].stems.length < 3) continue;
@@ -329,7 +441,9 @@ export function findMistakeCandidates(words) {
     if (!keptRetakes.some((k) => r.start < k.end && k.start < r.end)) keptRetakes.push(r);
   }
 
-  return [...cands, ...keptRetakes]
+  // Çekim sözüyle çakışan kekeleme/dolgu/tekrar önerileri gereksiz: o aralık zaten kesiliyor
+  const overlapsSlate = (c) => slates.some((s) => c.start < s.end && s.start < c.end);
+  return [...cands.filter((c) => !overlapsSlate(c)), ...slates, ...keptRetakes.filter((c) => !overlapsSlate(c))]
     .sort((a, b) => a.start - b.start)
     .map((c, i) => ({ id: `c${String(i + 1).padStart(3, "0")}`, approve: false, ...c }));
 }
@@ -348,7 +462,7 @@ export function renderCandidatesMarkdown(candidates, { jsonPath } = {}) {
     "",
     `Onaylamak için ${jsonPath ? `\`${jsonPath}\`` : "cut-candidates.json"} içinde ilgili adayın \`approve\` alanını \`true\` yapın,`,
     "sonra aynı komutu `--reuse --apply-mistakes` ile tekrar çalıştırın.",
-    "`--apply-mistakes auto` yalnızca yüksek güvenli kekeleme ve dolgu seslerini onaylar.",
+    "`--apply-mistakes auto` yalnızca yüksek güvenli kekeleme ve dolgu seslerini onaylar. Çekim sözleri (slate) kasıtlı olabileceği için hiçbir zaman otomatik kesilmez.",
     ""
   ];
   for (const c of candidates) {

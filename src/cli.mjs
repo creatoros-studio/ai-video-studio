@@ -9,7 +9,8 @@ import {
   normalizeVideo,
   detectSilences,
   computeKeepSegments,
-  applySilenceCuts
+  applySilenceCuts,
+  masterLoudness
 } from "./ingest.mjs";
 import { transcribeVideo, buildCaptionGroups, cleanWords } from "./transcribe.mjs";
 import {
@@ -128,6 +129,17 @@ function cmdCheck() {
   );
 }
 
+// Render sonrası son mixi hedef LUFS'a getirir (--no-loudnorm ile kapatılır)
+function masterRenderedAudio(finalMp4, flags) {
+  if (flags["no-loudnorm"]) return;
+  const res = masterLoudness(finalMp4);
+  if (res) {
+    console.log(`  -> Ses seviyesi ayarlandı: ${res.inputLufs} LUFS -> ${res.targetLufs} LUFS (TP <= ${res.truePeakDb} dBFS)`);
+  } else {
+    console.log(`  -> Ses seviyesi ayarlanmadı (ses akışı yok ya da ölçülemedi).`);
+  }
+}
+
 function cmdInitSfx(flags) {
   const res = generateSfxPack({ force: Boolean(flags.force) });
   console.log(`SFX paketi hazır -> ${res.sfxDir}`);
@@ -215,7 +227,7 @@ function cmdKit(positional, flags) {
   if (sub === "apply") {
     const slug = positional[1];
     if (!slug) {
-      console.error("Kullanım: node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--force] [--preview]");
+      console.error("Kullanım: node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--no-loudnorm] [--force] [--preview]");
       process.exit(1);
     }
     const ctx = loadSlugContext(slug);
@@ -292,6 +304,7 @@ function cmdKit(positional, flags) {
         cwd: ctx.projectDir,
         inherit: true
       });
+      masterRenderedAudio(finalMp4, flags);
       console.log(`Final video hazır: ${finalMp4}`);
     }
 
@@ -305,7 +318,7 @@ function cmdKit(positional, flags) {
   console.log(`KIDIMAN Video Kit Komutları:
   node src/cli.mjs kit catalog
   node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
-  node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--force] [--preview]`);
+  node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--no-outro] [--music <dosya>] [--render] [--no-loudnorm] [--force] [--preview]`);
 }
 
 function cmdPullAssets() {
@@ -317,7 +330,7 @@ function cmdProcess(positional, flags) {
   const inputArg = positional[0];
   if (!inputArg) {
     console.error(
-      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]"
+      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]"
     );
     process.exit(1);
   }
@@ -451,14 +464,50 @@ function cmdProcess(positional, flags) {
         console.log(`  -> Anlamlı sessizlik bulunmadı (${cutPlan.totalRemovedSec.toFixed(2)}s), video kesilmeden korundu.`);
       }
     } else if (!flags["no-cut"] && normMeta.hasAudio && cutMode === "transcript") {
-      console.log(`\n[3/5] Transkript çıkarılıyor; konuşmasız bölümler kelime zamanlarından kesilecek (dil=${lang})...`);
-      const tr = transcribeVideo(normalizedPath, { projectDir, language: lang, model, hotwords });
-      fs.copyFileSync(tr.transcriptPath, path.join(workDir, "transcript-source.json"));
+      // Aynı kaynak videonun transkripti varsa yeniden çıkarılmaz: Whisper her seferinde biraz farklı
+      // sonuç verdiği için kesim ayarı (ör. nefes.json) değişince altyazı metni de değişmesin.
+      // Yeniden çıkarmak için --retranscribe (ya da --model / --hotwords / farklı --lang).
+      const sourceTranscriptPath = path.join(workDir, "transcript-source.json");
+      let tr = null;
+      const normalizedReused = cacheValid && !flags["force-normalize"];
+      if (normalizedReused && !flags.retranscribe && !model && !hotwords && fs.existsSync(sourceTranscriptPath)) {
+        try {
+          const cached = JSON.parse(fs.readFileSync(sourceTranscriptPath, "utf8"));
+          if (cached.language === lang && Array.isArray(cached.words) && cached.words.length) {
+            tr = { words: cleanWords(cached.words), engine: cached.engine, model: cached.model };
+          }
+        } catch {}
+      }
+      if (tr) {
+        console.log(`\n[3/5] Kaynağın mevcut transkripti kullanılıyor (${tr.words.length} kelime, yeniden çıkarmak için --retranscribe); konuşmasız bölümler kesiliyor...`);
+      } else {
+        console.log(`\n[3/5] Transkript çıkarılıyor; konuşmasız bölümler kelime zamanlarından kesilecek (dil=${lang})...`);
+        tr = transcribeVideo(normalizedPath, { projectDir, language: lang, model, hotwords });
+        fs.copyFileSync(tr.transcriptPath, sourceTranscriptPath);
+      }
+
+      // Elle nefes payları: work/nefes.json (ya da --nefes <dosya>)
+      const nefesPath =
+        typeof flags.nefes === "string" ? path.resolve(process.cwd(), flags.nefes) : path.join(workDir, "nefes.json");
+      let holds = [];
+      if (fs.existsSync(nefesPath)) {
+        const raw = JSON.parse(fs.readFileSync(nefesPath, "utf8"));
+        holds = Array.isArray(raw) ? raw : Array.isArray(raw.holds) ? raw.holds : [];
+      } else if (typeof flags.nefes === "string") {
+        throw new Error(`Nefes dosyası bulunamadı: ${nefesPath}`);
+      }
       const cutPlan = computeTranscriptCutPlan(tr.words, normMeta.duration, {
         trimStart,
         trimEnd,
+        holds,
         ...transcriptCutOpts
       });
+      for (const h of cutPlan.holdsApplied || []) {
+        console.log(`  -> Nefes payı: "${h.after}" sonrası ${h.sec}s (kaynakta ${h.at}s)`);
+      }
+      for (const h of cutPlan.holdsUnmatched || []) {
+        console.warn(`  ! UYARI: nefes.json girdisi eşleşmedi: ${JSON.stringify(h)}`);
+      }
       fs.writeFileSync(
         path.join(workDir, "edl.json"),
         JSON.stringify({ trimStart, trimEnd, ...cutPlan }, null, 2),
@@ -478,6 +527,7 @@ function cmdProcess(positional, flags) {
         console.log(`  -> Anlamlı boşluk bulunmadı (${cutPlan.totalRemovedSec.toFixed(2)}s), video kesilmeden korundu.`);
       }
       // transcript.json her zaman çalışılan videonun zaman çizgisinde saklanır (--reuse için)
+      fs.mkdirSync(path.dirname(transcriptPath), { recursive: true });
       fs.writeFileSync(
         transcriptPath,
         JSON.stringify(
@@ -532,7 +582,7 @@ function cmdProcess(positional, flags) {
       const all = Array.isArray(doc.candidates) ? doc.candidates : [];
       const selected =
         applyMistakes === "auto"
-          ? all.filter((c) => c.confidence === "high" && (c.type === "stutter" || c.type === "filler"))
+          ? all.filter((c) => c.confidence === "high" && ["stutter", "filler"].includes(c.type))
           : all.filter((c) => c.approve === true);
       if (!selected.length) {
         console.log(`\nKesim adayları: onaylanmış aday yok, video olduğu gibi kullanılıyor.`);
@@ -681,6 +731,7 @@ function cmdProcess(positional, flags) {
       cwd: projectDir,
       inherit: true
     });
+    masterRenderedAudio(finalMp4, flags);
     console.log(`Final video hazır: ${finalMp4}`);
 
     // Render çıktısını teknik olarak doğrula: boyut, fps, süre, kare sayısı, ses
@@ -735,11 +786,18 @@ function main() {
     case "qa": {
       const slug = positional[0];
       if (!slug) {
-        console.error("Kullanım: node src/cli.mjs qa <slug> [--freeze-sec 2.5]");
+        console.error("Kullanım: node src/cli.mjs qa <slug> [--freeze-sec 2.5] [--gemini] [--gemini-model <model>]");
         process.exit(1);
       }
       const freezeMinSec = flags["freeze-sec"] ? Number(flags["freeze-sec"]) : 2.5;
-      const report = runVideoQa(slug, { freezeMinSec });
+      if (flags.gemini) {
+        console.log("Gemini kulak denetimi açık: kesim klipleri agy üzerinden Google'a gönderilecek (~30-60 sn)...");
+      }
+      const report = runVideoQa(slug, {
+        freezeMinSec,
+        gemini: Boolean(flags.gemini),
+        geminiModel: typeof flags["gemini-model"] === "string" ? flags["gemini-model"] : undefined
+      });
       console.log(`=== KIDIMAN Video QA — ${slug} ===`);
       console.log(`Video: ${report.video.width}x${report.video.height}, ${report.video.duration}s (${report.video.codec})`);
       console.log(`12-Kare Şerit: ${report.stripPath}`);
@@ -749,6 +807,37 @@ function main() {
       console.log(
         `Donuk Kareler (>=${freezeMinSec}s): ${report.frozenSegments.length === 0 ? "Yok (OK)" : report.frozenSegments.map((f) => `${f.start}–${f.end}s (${f.duration}s)`).join(", ")}`
       );
+      if (report.speechAudit) {
+        const sa = report.speechAudit;
+        const list = sa.candidates.filter((c) => c.type !== "bosluk");
+        console.log(
+          `Konuşma Kesimi (${sa.cutCount} kesim noktası): ${list.length === 0 ? "dinlenecek yer yok (OK)" : `${list.length} aday`}`
+        );
+        for (const c of sa.candidates) {
+          const where = c.atCut ? " [kesimde]" : "";
+          console.log(`  - ${c.time.toFixed(2)}s ${c.type}${where}: ${c.note}${c.clip ? ` -> ${path.basename(c.clip)}` : ""}`);
+        }
+      }
+      if (report.geminiReview) {
+        const gr = report.geminiReview;
+        if (gr.skipped) {
+          console.log(`Gemini Kulak: atlandı (${gr.skipped})`);
+        } else {
+          const issues = gr.items.filter((i) => i.issue);
+          console.log(`Gemini Kulak (${gr.model}, ${gr.items.length} klip): ${issues.length === 0 ? "duyulur kusur yok" : `${issues.length} kusur`}`);
+          for (const i of gr.items) {
+            const mark = i.issue ? "!" : i.issue === false ? "ok" : "?";
+            console.log(`  [${mark}] ${i.time.toFixed(2)}s (${i.sources.join("+")}) ${i.type || "-"}: ${i.note}${i.fix ? ` → ${i.fix}` : ""}`);
+          }
+          if (gr.summary) console.log(`  Genel: ${gr.summary}`);
+          if (gr.breathSuggestions?.length) {
+            console.log(`Nefes önerileri (work/nefes-onerileri.json): uygun bulduklarını work/nefes.json'a kopyalayıp process'i --reuse OLMADAN yeniden çalıştır`);
+            for (const s of gr.breathSuggestions) {
+              console.log(`  - "${s.after}" sonrası ${s.current}s → ${s.sec}s (kayıtta ${s.original}s)`);
+            }
+          }
+        }
+      }
       if (report.warnings.length) {
         console.log("Uyarılar:");
         for (const w of report.warnings) console.log(`  - ${w}`);
@@ -779,7 +868,7 @@ Komutlar:
   node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
   node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--render] [--preview]
   node src/cli.mjs qa <slug> [--freeze-sec 2.5]
-  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--force] [--preview] [--drive]
+  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]
   node src/cli.mjs push-drive <slug>
 `);
   }
