@@ -180,8 +180,9 @@ export function buildCaptionGroups(
       start: Number(start.toFixed(3)),
       end: Number(end.toFixed(3)),
       text: bucket.map((w) => w.text).join(" "),
-      words: bucket.map((w) => ({
+      words: bucket.map((w, idx) => ({
         ...w,
+        id: w.id || `w${idx}`,
         start: Number(Math.max(start, w.start).toFixed(3)),
         end: Number(Math.min(end, Math.max(w.start + 0.08, w.end)).toFixed(3))
       }))
