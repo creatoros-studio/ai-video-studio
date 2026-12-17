@@ -185,8 +185,19 @@ function buildBrandOverlayHtml({ width, height, duration, isPortrait, topicBadge
 </template>`;
 }
 
-function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "dark" }) {
+/**
+ * darkRanges: açık temada bile koyu stil (beyaz yazı, koyu kontur) kullanılacak aralıklar; kamera tam
+ * ekrandayken (pipLayout "full") lacivert yazı koyu kıyafet/arka plan üstünde okunmaz. Karar grup
+ * bazında verilir: grubun ortası bir aralığa düşüyorsa grup koyu stilde gösterilir.
+ */
+function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "dark", darkRanges = [] }) {
   const isLight = theme === "light";
+  const groupIsDark = (g) => {
+    if (!isLight) return true;
+    const mid = (Number(g.start) + Number(g.end)) / 2;
+    return darkRanges.some((r) => mid >= r.start && mid < r.end);
+  };
+  captionGroups = captionGroups.map((g) => ({ ...g, dark: groupIsDark(g) }));
   const bottomPx = isPortrait
     ? BRAND.formats.reels.captionBottomPx
     : BRAND.formats.youtube.captionBottomPx;
@@ -203,7 +214,7 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "
             `<span id="cw-${g.id}-${w.id}" class="cap-word">${escapeHtml(w.text)}</span>`
         )
         .join(" ");
-      return `    <div id="cg-${g.id}" class="cap-group">
+      return `    <div id="cg-${g.id}" class="cap-group${g.dark ? " dark" : ""}">
       <div class="cap-pill">${wordsMarkup}</div>
     </div>`;
     })
@@ -228,7 +239,12 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "
       height: 180px;
       overflow: visible;
     }
+    /* Açık stil (krem zemin üstü) */
     .cap-group {
+      --cap-fill: #0F172A;
+      --cap-stroke: rgba(255, 255, 255, 0.92);
+      --cap-stroke-w: 4px;
+      --cap-shadow: 0 3px 12px rgba(15, 23, 42, 0.16);
       position: absolute;
       left: 0;
       right: 0;
@@ -240,6 +256,13 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "
       opacity: 0;
       visibility: hidden;
       overflow: visible;
+    }
+    /* Koyu stil (koyu tema ya da tam ekran kamera üstü) */
+    .cap-group.dark {
+      --cap-fill: ${BRAND.colors.white};
+      --cap-stroke: rgba(11, 15, 23, 0.94);
+      --cap-stroke-w: 3px;
+      --cap-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);
     }
     .cap-pill {
       display: inline-flex;
@@ -260,16 +283,13 @@ function buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme = "
       line-height: 1.06;
       letter-spacing: 0.02em;
       text-transform: uppercase;
-      color: ${isLight ? "#0F172A" : BRAND.colors.white};
+      color: var(--cap-fill);
       padding: 4px 12px;
       border-radius: 12px;
       background: transparent;
-      ${
-        isLight
-          ? // Kontur rengi değişkende: vurgulu kelimede mavi zemine karışsın diye GSAP ile değiştirilir
-            "--cap-stroke: rgba(255, 255, 255, 0.92); -webkit-text-stroke: 4px var(--cap-stroke); paint-order: stroke fill; text-shadow: 0 3px 12px rgba(15, 23, 42, 0.16);"
-          : "-webkit-text-stroke: 3px rgba(11, 15, 23, 0.94); paint-order: stroke fill; text-shadow: 0 6px 20px rgba(0, 0, 0, 0.82);"
-      }
+      -webkit-text-stroke: var(--cap-stroke-w) var(--cap-stroke);
+      paint-order: stroke fill;
+      text-shadow: var(--cap-shadow);
     }
   </style>
   <div id="root" data-composition-id="captions" data-width="${width}" data-height="${height}">
@@ -281,11 +301,9 @@ ${groupsMarkup}
     const tl = gsap.timeline({ paused: true });
     const groups = ${groupsJson};
     const accent = "${BRAND.colors.primary}";
-    // Açık temada beyaz yazı + beyaz kontur harfleri şişirip iç boşlukları kapatıyordu:
-    // vurgu anında kontur zeminle aynı renge geçer, vurgu bitince beyaza döner.
-    const isLight = ${isLight ? "true" : "false"};
-    const strokeOn = isLight ? { "--cap-stroke": accent } : {};
-    const strokeOff = isLight ? { "--cap-stroke": "rgba(255, 255, 255, 0.92)" } : {};
+    // Açık stilde beyaz yazı + beyaz kontur harfleri şişirip iç boşlukları kapatıyordu:
+    // vurgu anında kontur zeminle aynı renge geçer, vurgu bitince beyaza döner. Koyu stilde kontur zaten koyu.
+    const lightStroke = "rgba(255, 255, 255, 0.92)";
 
     for (const g of groups) {
       const groupEl = document.getElementById("cg-" + g.id);
@@ -312,6 +330,8 @@ ${groupsMarkup}
         const rawWe = Math.min(end, Math.max(ws + 0.06, Number(w.end)));
         const we = nextW ? Math.min(rawWe, Math.max(ws + 0.05, Number(nextW.start) - 0.01)) : rawWe;
 
+        const strokeOn = g.dark ? {} : { "--cap-stroke": accent };
+        const strokeOff = g.dark ? {} : { "--cap-stroke": lightStroke };
         tl.to(
           wEl,
           { backgroundColor: accent, color: "#FFFFFF", ...strokeOn, scale: 1.06, duration: 0.05, ease: "power2.out" },
@@ -319,7 +339,7 @@ ${groupsMarkup}
         );
         tl.to(
           wEl,
-          { backgroundColor: "transparent", color: "${isLight ? "#0F172A" : "#FFFFFF"}", ...strokeOff, scale: 1, duration: 0.05, ease: "power2.in" },
+          { backgroundColor: "transparent", color: g.dark ? "#FFFFFF" : "#0F172A", ...strokeOff, scale: 1, duration: 0.05, ease: "power2.in" },
           Math.max(ws + 0.05, we - 0.04)
         );
       }
@@ -469,7 +489,7 @@ export function buildHyperframesProject({
   formatId = "reels",
   captionGroups = [],
   topicBadge = "AI VIDEO",
-  includeBrandOverlay = true,
+  includeBrandOverlay = false,
   includeOutro = true,
   outroDuration = 2.4,
   musicPath = null,
@@ -493,6 +513,8 @@ export function buildHyperframesProject({
     fs.copyFileSync(footagePath, targetFootage);
   }
   copyDir(path.join(BRAND.root, "assets", "fonts"), path.join(assetsDir, "fonts"));
+  // GSAP yerelden yüklenir (CDN'e bağımlılık yok, sürüm sabit)
+  copyDir(path.join(BRAND.root, "assets", "vendor"), path.join(assetsDir, "vendor"));
   copyDir(
     path.join(BRAND.root, "assets", "images", "kidiman"),
     path.join(assetsDir, "images", "kidiman")
@@ -666,7 +688,8 @@ export function buildHyperframesProject({
     }
   }
 
-  const showBrandOverlay = includeBrandOverlay && kitPlan?.showBrandBar !== false;
+  // Sabit üst marka barı varsayılan kapalı (zevk/reddedilenler.md): --brand-bar ya da plan "showBrandBar": true ister
+  const showBrandOverlay = kitPlan?.showBrandBar === true || (includeBrandOverlay && kitPlan?.showBrandBar !== false);
   const brandOverlayHostTag = showBrandOverlay
     ? `
       <div
@@ -740,7 +763,9 @@ export function buildHyperframesProject({
       const p = pipPresets[ev.mode];
       const propsStr = `x: ${p.x}, y: ${p.y}, scale: ${p.scale}, opacity: ${p.opacity}, clipPath: ${JSON.stringify(p.clipPath)}`;
       if (idx === 0 && ev.start <= 0.05) {
-        return `      mainTl.set("#footage-pip", { ${propsStr} }, 0);`;
+        // Başlangıç durumu timeline DIŞINDA verilir: paused timeline'da 0. saniyedeki set
+        // oynatıcı tam 0'dayken uygulanmaz ve ilk kare PiP yerine tam ekran kamerayı gösterir.
+        return `      gsap.set("#footage-pip", { ${propsStr} });`;
       }
       return `      mainTl.to("#footage-pip", { ${propsStr}, duration: ${ev.duration.toFixed(3)}, ease: "power3.inOut" }, ${ev.start.toFixed(3)});`;
     })
@@ -755,7 +780,7 @@ export function buildHyperframesProject({
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(BRAND.identity.name)} — ${escapeHtml(topicBadge)}</title>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+    <script src="assets/vendor/gsap.min.js"></script>
     <style>
       html, body {
         margin: 0;
@@ -821,7 +846,17 @@ ${pipScriptLines}
   if (captionGroups.length) {
     fs.writeFileSync(
       path.join(compsDir, "captions.html"),
-      buildCaptionsHtml({ width, height, isPortrait, captionGroups, theme }),
+      buildCaptionsHtml({
+        width,
+        height,
+        isPortrait,
+        captionGroups,
+        theme,
+        // Kamera tam ekrandayken altyazı koyu stile geçer
+        darkRanges: pipEvents
+          .map((ev, i) => ({ mode: ev.mode, start: ev.start, end: pipEvents[i + 1]?.start ?? totalDuration }))
+          .filter((r) => r.mode === "full")
+      }),
       "utf8"
     );
   }

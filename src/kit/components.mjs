@@ -1687,13 +1687,16 @@ function buildWbHookHtml({ compId, width, height, duration, isPortrait, props = 
   const banner = props.banner || "BAŞLAMADAN ÖNCE 3 ADIM";
   const accent = props.accentColor || BRAND.colors.primary;
   const imgSrc = props.projectMediaSrc || props.image || resolveMascotAsset(props.mascot || "waving-code");
-  const titleSize = isPortrait ? 136 : 124;
+  // layout "overlay": kamera tam ekrandayken üst güvenli alanda şeffaf bant (maskot solda, başlık + bant sağda);
+  // yüzü ve altyazıyı kapatmaz. Varsayılan "full": krem zeminli tam ekran açılış kartı.
+  const overlay = props.layout === "overlay";
+  const titleSize = overlay ? (isPortrait ? 104 : 92) : isPortrait ? 136 : 124;
   const outStart = Math.max(0.5, duration - 0.18);
-
-  return `<template>
-  <style>
-    ${fontFacesCss()}
-    #root {
+  const rootCss = overlay
+    ? `
+      position: absolute; inset: 0; overflow: hidden; background: transparent;
+      display: block; box-sizing: border-box; text-align: left; font-family: 'Sora', sans-serif;`
+    : `
       position: absolute; inset: 0; overflow: hidden;
       background:
         radial-gradient(${escapeHtml(accent)}22 2px, transparent 2px),
@@ -1701,8 +1704,20 @@ function buildWbHookHtml({ compId, width, height, duration, isPortrait, props = 
       background-size: 22px 22px, 100% 100%;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: ${isPortrait ? "260px 96px 420px 96px" : "90px 160px"};
-      box-sizing: border-box; text-align: center; font-family: 'Sora', sans-serif;
+      box-sizing: border-box; text-align: center; font-family: 'Sora', sans-serif;`;
+  const imgSize = overlay ? (isPortrait ? 190 : 170) : isPortrait ? 400 : 310;
+
+  return `<template>
+  <style>
+    ${fontFacesCss()}
+    #root {${rootCss}
     }
+    .wbh-band {
+      position: absolute; left: 0; right: 0; top: ${isPortrait ? 230 : 60}px;
+      display: flex; flex-direction: row; align-items: center; justify-content: center;
+      gap: ${isPortrait ? 26 : 30}px;
+    }
+    .wbh-text { display: flex; flex-direction: column; align-items: ${overlay ? "flex-start" : "center"}; }
     .wbh-title {
       margin: 0; font-family: 'Barlow Condensed', sans-serif; font-weight: 800;
       font-size: ${titleSize}px; line-height: 0.94; letter-spacing: 0.03em;
@@ -1712,23 +1727,26 @@ function buildWbHookHtml({ compId, width, height, duration, isPortrait, props = 
       opacity: 0;
     }
     .wbh-banner {
-      margin-top: 22px; padding: 14px 36px; border-radius: 10px;
+      margin-top: ${overlay ? 12 : 22}px; padding: 14px 36px; border-radius: 10px;
       background: ${escapeHtml(accent)}; color: #FFFFFF;
       border: 3px solid #0F172A; box-shadow: 7px 7px 0 #0F172A;
       font-family: 'Sora', sans-serif; font-weight: 800; font-size: ${isPortrait ? 30 : 26}px;
       letter-spacing: 0.04em; text-transform: uppercase; opacity: 0;
     }
     .wbh-img {
-      margin-top: 38px; width: ${isPortrait ? 400 : 310}px; height: ${isPortrait ? 400 : 310}px;
+      margin-top: ${overlay ? 0 : 38}px; width: ${imgSize}px; height: ${imgSize}px; flex-shrink: 0;
       object-fit: contain;
       filter: drop-shadow(0 0 0 #FFFFFF) drop-shadow(10px 14px 0 rgba(15, 23, 42, 0.2));
       opacity: 0;
     }
   </style>
   <div id="root" data-composition-id="${escapeHtml(compId)}" data-width="${width}" data-height="${height}" data-layout-ignore>
-    <h1 id="wbh-t" class="wbh-title">${escapeHtml(title)}</h1>
-    <div id="wbh-b" class="wbh-banner">${escapeHtml(banner)}</div>
-    <img id="wbh-i" class="wbh-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(title)}" />
+    ${overlay ? `<div class="wbh-band"><img id="wbh-i" class="wbh-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(title)}" />` : ""}
+    <div class="wbh-text">
+      <h1 id="wbh-t" class="wbh-title">${escapeHtml(title)}</h1>
+      <div id="wbh-b" class="wbh-banner">${escapeHtml(banner)}</div>
+    </div>
+    ${overlay ? "</div>" : `<img id="wbh-i" class="wbh-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(title)}" />`}
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
@@ -2197,7 +2215,7 @@ export const KIT_COMPONENTS = {
     defaultDuration: 1.4,
     defaultSfx: "pop",
     zIndex: 19,
-    propsDoc: "title, banner, mascot (veya image), accentColor",
+    propsDoc: "title, banner, mascot (veya image), accentColor, layout (full | overlay: tam ekran kameranın üstünde üst bant)",
     build: buildWbHookHtml
   },
   "wb-checklist": {
