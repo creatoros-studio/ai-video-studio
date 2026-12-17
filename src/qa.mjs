@@ -83,6 +83,18 @@ export function detectFrozenSegments(videoPath, { noiseDb = -60, minDurationSec 
       curStart = null;
     }
   }
+  // freezedetect, donukluk video sonuna kadar sürerse freeze_end yazmaz: sondaki takılı kareyi de say
+  if (curStart !== null) {
+    const dur = Number(probeVideo(videoPath).duration) || curStart;
+    if (dur - curStart >= minDurationSec) {
+      frozen.push({
+        start: curStart,
+        end: Number(dur.toFixed(3)),
+        duration: Number((dur - curStart).toFixed(3)),
+        atEnd: true
+      });
+    }
+  }
   return frozen;
 }
 

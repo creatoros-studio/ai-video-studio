@@ -259,7 +259,7 @@ function cmdKit(positional, flags) {
       formatId,
       captionGroups,
       topicBadge,
-      includeBrandOverlay: !flags["no-brand-bar"],
+      includeBrandOverlay: Boolean(flags["brand-bar"]),
       includeOutro: !flags["no-outro"],
       musicPath,
       kitPlan
@@ -306,6 +306,24 @@ function cmdKit(positional, flags) {
       });
       masterRenderedAudio(finalMp4, flags);
       console.log(`Final video hazır: ${finalMp4}`);
+
+      // process'teki gibi render çıktısını teknik olarak doğrula: boyut, fps, süre, kare sayısı, ses
+      const verify = verifyRender(finalMp4, {
+        width: built.width,
+        height: built.height,
+        fps: format.fps,
+        duration: built.totalDuration,
+        expectAudio: Boolean(ctx.meta.hasAudio || musicPath)
+      });
+      fs.writeFileSync(path.join(ctx.workDir, "render-verify.json"), JSON.stringify(verify, null, 2), "utf8");
+      if (verify.ok) {
+        console.log(
+          `  -> Render doğrulandı (${verify.checks.width}x${verify.checks.height}, ${verify.checks.fps}fps, ${Number(verify.checks.duration).toFixed(2)}s)`
+        );
+      } else {
+        console.error(`  ! Render doğrulaması BAŞARISIZ:\n    - ${verify.errors.join("\n    - ")}`);
+        process.exitCode = 1;
+      }
     }
 
     if (flags.preview) {
@@ -683,7 +701,7 @@ function cmdProcess(positional, flags) {
     formatId,
     captionGroups,
     topicBadge,
-    includeBrandOverlay: !flags["no-brand-bar"],
+    includeBrandOverlay: Boolean(flags["brand-bar"]),
     includeOutro: !flags["no-outro"],
     musicPath,
     kitPlan

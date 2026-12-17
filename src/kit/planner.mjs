@@ -217,6 +217,8 @@ export function generateKitPlan({
 
   return {
     version: 1,
+    // Sabit üst marka barı reddedildi (zevk/reddedilenler.md); açmak için true yap
+    showBrandBar: false,
     format: formatId,
     topic,
     videoDuration: round3(safeDur),

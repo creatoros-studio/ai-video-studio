@@ -594,6 +594,8 @@ function main() {
 
   generateSfxPack({ force: false });
   copyDir(path.join(BRAND.root, "assets", "fonts"), path.join(assetsDir, "fonts"));
+  // GSAP yerelden yüklenir (CDN'e bağımlılık yok, sürüm sabit)
+  copyDir(path.join(BRAND.root, "assets", "vendor"), path.join(assetsDir, "vendor"));
   copyDir(path.join(BRAND.root, "assets", "images", "kidiman"), path.join(assetsDir, "images", "kidiman"));
   copyDir(getSfxDir(), path.join(assetsDir, "audio", "sfx"));
   fs.copyFileSync(voAudio, path.join(assetsDir, "voiceover.mp3"));
@@ -671,7 +673,7 @@ function main() {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KIDIMAN — Gömülü Sistemler Öğreniyorum · Bölüm 2 (Lojik Kapılar)</title>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+    <script src="assets/vendor/gsap.min.js"></script>
     <style>
       html, body, #root {
         margin: 0; padding: 0; width: ${WIDTH}px; height: ${HEIGHT}px;
