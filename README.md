@@ -47,6 +47,29 @@ node src/cli.mjs process input/new-video.mov --topic "SUPABASE" --hotwords "Supa
 
 > `--reuse` reuses the previous cut; leave it out for new thresholds to take effect.
 
+### Transcript correction with Gemini (optional)
+
+With `--refine-gemini`, Whisper's transcript is sent along with the audio to Gemini (Antigravity CLI `agy`, default `gemini-4-neon-medium`, change with `--gemini-model`). Gemini fixes misheard words, technical terms and punctuation. Word timings stay Whisper's; changed words are placed in the same span Whisper had.
+
+Word boundaries are then corrected **locally** from the audio energy (this part sends nothing to Google):
+- A word that ends before the speech does is extended, so cuts don't swallow syllables (e.g. "düzeltiyorum" 24.82 → 25.04 s).
+- A word end that runs into silence is trimmed, so pauses show their real length and get cut (e.g. "Kıdıman" 9.50 → 9.11 s).
+- Breaths and room tone don't count as speech; the threshold is relative to the speaker's own level.
+
+Cuts usually end up a little tighter (test video: 19.8 s → 18.7 s). If it feels rushed, raise `--breath-sec`.
+
+```bash
+node src/cli.mjs process input/new-video.mov --topic "SUPABASE" --refine-gemini
+```
+
+- **Privacy:** the audio goes to Google, so this is off by default.
+- Gemini's edits are listed in `work/gemini-duzeltmeler.md`. Captions and cuts follow the corrected text.
+- The result is cached under `work/gemini-transkript/`; Gemini is not called again for the same Whisper transcript (`--retranscribe` refreshes it).
+- If Gemini can't process the audio or its text strays too far from Whisper's, the correction is dropped and the Whisper text is used.
+- Gemini also fixes punctuation, so sentence-end breath pads (`. ! ?`) may change.
+- **Reprocessing an old video:** the cut changes, so card timings in an existing `work/kit-plan.json` will drift. Regenerate it with `--kit --kit-overwrite` or shift the timings by hand.
+- Faceless (TTS) videos (`build-embedded-*.mjs`) don't use Whisper; text and word timings come straight from TTS, so they don't need this flag.
+
 ## Output Structure
 
 ```text
