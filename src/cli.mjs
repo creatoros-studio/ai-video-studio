@@ -27,6 +27,7 @@ import { pullBrandAssets, pushVideoToDrive } from "./drive-sync.mjs";
 import { generateSfxPack, getSfxDir, SFX_CATALOG } from "./sfx-generator.mjs";
 import { generateKitPlan, formatKitCatalogText } from "./kit/planner.mjs";
 import { runVideoQa } from "./qa.mjs";
+import { refineTranscriptWithGemini } from "./gemini-transcript.mjs";
 
 // Türkçe harfler toLowerCase()'ten ÖNCE çevrilmeli: "İ".toLowerCase() → "i" + U+0307
 // (birleşik nokta) üretir ve bu da slug'da fazladan "-" olarak kalır.
@@ -348,7 +349,7 @@ function cmdProcess(positional, flags) {
   const inputArg = positional[0];
   if (!inputArg) {
     console.error(
-      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]"
+      "Kullanım: node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--refine-gemini] [--gemini-model <model>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]"
     );
     process.exit(1);
   }
@@ -408,6 +409,30 @@ function cmdProcess(positional, flags) {
     [["gapSec", numFlag("gap-sec")], ["breathSec", numFlag("breath-sec")]].filter(([, v]) => v !== undefined)
   );
   const silenceDb = numFlag("silence-db");
+  // Gemini metin düzeltmesi + sese göre kelime sınırları (ses Google'a gider; yalnızca bayrakla)
+  const refineGemini = Boolean(flags["refine-gemini"]);
+  const geminiModel = typeof flags["gemini-model"] === "string" ? flags["gemini-model"] : undefined;
+  const refineWords = (tr, audioPath) => {
+    if (!refineGemini) return tr;
+    console.log(`  -> Gemini transkript düzeltmesi: ses agy üzerinden Google'a gönderiliyor (1-2 dk sürebilir)...`);
+    const ref = refineTranscriptWithGemini({
+      audioPath,
+      words: tr.words,
+      workDir,
+      language: lang,
+      hotwords,
+      model: geminiModel,
+      force: Boolean(flags.retranscribe)
+    });
+    if (ref.rejected) {
+      console.warn(`  ! UYARI: Gemini düzeltmesi kullanılmadı: ${ref.rejected}`);
+    } else {
+      console.log(`  -> Gemini (${ref.model}${ref.cached ? ", önbellekten" : ""}): ${ref.changes.length} düzeltme`);
+      for (const c of ref.changes) console.log(`     "${c.once}" → "${c.sonra}"`);
+    }
+    console.log(`  -> Sese göre uzatılan kelime sınırı: ${ref.timingChanges.length} (ayrıntılar: ${ref.reportPath})`);
+    return { ...tr, words: ref.words, engine: `${tr.engine}+gemini` };
+  };
 
   // Kelime zamanlı transkript (her zaman workingVideoPath'in zaman çizgisinde tutulur)
   let words = [];
@@ -503,6 +528,7 @@ function cmdProcess(positional, flags) {
         tr = transcribeVideo(normalizedPath, { projectDir, language: lang, model, hotwords });
         fs.copyFileSync(tr.transcriptPath, sourceTranscriptPath);
       }
+      tr = refineWords(tr, normalizedPath);
 
       // Elle nefes payları: work/nefes.json (ya da --nefes <dosya>)
       const nefesPath =
@@ -578,7 +604,7 @@ function cmdProcess(positional, flags) {
       words = cleanWords(Array.isArray(existing.words) ? existing.words : []);
     } else {
       console.log(`\n[4/5] Transkript çıkarılıyor (dil=${lang})...`);
-      words = transcribeVideo(workingVideoPath, { projectDir, language: lang, model, hotwords }).words;
+      words = refineWords(transcribeVideo(workingVideoPath, { projectDir, language: lang, model, hotwords }), workingVideoPath).words;
     }
     console.log(`  -> ${words.length} kelime`);
   } else {
@@ -886,7 +912,7 @@ Komutlar:
   node src/cli.mjs kit plan <slug> [--format reels|youtube] [--topic <rozet>] [--overwrite]
   node src/cli.mjs kit apply <slug> [--plan <dosya>] [--format reels|youtube] [--topic <rozet>] [--render] [--preview]
   node src/cli.mjs qa <slug> [--freeze-sec 2.5]
-  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]
+  node src/cli.mjs process <video-yolu> [--format reels|youtube] [--slug <ad>] [--topic <rozet>] [--kit] [--kit-plan <dosya>] [--lang tr] [--cut-mode audio|transcript] [--no-cut] [--keep-claps] [--trim-start <sn>] [--trim-end <sn>] [--music <dosya>] [--model <whisper>] [--hotwords <terimler>] [--gap-sec <sn>] [--breath-sec <sn>] [--nefes <dosya>] [--retranscribe] [--refine-gemini] [--gemini-model <model>] [--silence-db <dB>] [--no-captions] [--apply-mistakes [auto]] [--no-outro] [--reuse] [--force-normalize] [--render] [--no-loudnorm] [--force] [--preview] [--drive]
   node src/cli.mjs push-drive <slug>
 `);
   }

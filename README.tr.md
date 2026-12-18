@@ -69,6 +69,29 @@ node src/cli.mjs process input/yeni-video.mov --topic "SUPABASE" --hotwords "Sup
 
 > `--reuse` önceki kesimi yeniden kullanır; yeni eşiklerin etkili olması için `--reuse` vermeyin.
 
+### Gemini ile transkript düzeltme (isteğe bağlı)
+
+`--refine-gemini` verilirse Whisper'ın transkripti Gemini'ye (Antigravity CLI `agy`, varsayılan `gemini-4-neon-medium`, `--gemini-model` ile değişir) sesle birlikte gönderilir. Gemini yanlış duyulan kelimeleri, teknik terimleri ve noktalamayı düzeltir. Kelime zamanları Whisper'dan kalır; değişen kelimeler Whisper'daki aynı aralığa yerleştirilir.
+
+Ardından kelime sınırları **yerelde** ses enerjisine göre düzeltilir (bu kısım Google'a bir şey göndermez):
+- Ses bitmeden biten kelime uzatılır, böylece kesim heceyi yutmaz (ör. "düzeltiyorum" 24.82 → 25.04 sn).
+- Sessizliğin içine taşan kelime sonu kırpılır, böylece duraklama gerçek boyuyla görünür ve kesilir (ör. "Kıdıman" 9.50 → 9.11 sn).
+- Nefes ve oda sesi konuşma sayılmaz; eşik konuşmanın kendi seviyesine göre belirlenir.
+
+Sonuç olarak kesim genelde biraz daha sıkı olur (deneme videosunda 19.8 sn → 18.7 sn). Aceleci gelirse `--breath-sec` ile nefes payını büyütün.
+
+```bash
+node src/cli.mjs process input/yeni-video.mov --topic "SUPABASE" --refine-gemini
+```
+
+- **Gizlilik:** ses Google'a gider; bu yüzden varsayılan kapalıdır.
+- Gemini'nin değiştirdikleri `work/gemini-duzeltmeler.md` dosyasına yazılır. Altyazı ve kesim bu metne göre yapılır; yanlış bir düzeltme varsa oradan görülür.
+- Sonuç `work/gemini-transkript/` altında önbelleğe alınır; aynı Whisper transkripti için Gemini tekrar çağrılmaz (`--retranscribe` ile yenilenir).
+- Gemini sesi işleyemezse ya da metin Whisper'dan çok uzaklaşırsa düzeltme kullanılmaz, Whisper metniyle devam edilir.
+- Gemini noktalamayı da düzelttiği için cümle sonu nefes payları (`. ! ?`) değişebilir.
+- **Eski bir videoyu yeniden işlerken:** kesim değişeceği için mevcut `work/kit-plan.json` içindeki kart zamanları kayar. Planı `--kit --kit-overwrite` ile yeniden üretin ya da zamanları elle kaydırın.
+- Kamerasız (TTS) videolar (`build-embedded-*.mjs`) Whisper kullanmaz; metin ve kelime zamanları doğrudan TTS'ten gelir, bu bayrağa ihtiyaçları yoktur.
+
 ## Çıktı Yapısı
 
 ```text
